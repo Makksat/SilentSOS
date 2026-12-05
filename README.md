@@ -13,6 +13,8 @@ npm run dev
 
 Open the printed `http://127.0.0.1:5173` URL, select **Start monitoring**, allow camera access, and hold one open palm in view until five seconds of validated evidence has accumulated.
 
+When local Ollama is running with `qwen3.5:0.8b` or `qwen3-vl:2b-instruct`, SilentSOS analyzes one resized confirmation frame through the narrow `/api/vlm/analyze` development route. The alert is created first and remains fully operational when Ollama is stopped or unavailable. Images are never sent to a cloud service or persisted.
+
 ## Verify
 
 ```bash

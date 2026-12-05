@@ -37,7 +37,7 @@
 ## Mission 02 gates
 
 - Gate A — complete: `qwen3.5:0.8b` locally processed a visible 384×233 JPEG and returned schema-valid JSON. Measured wall time 5,340 ms, Ollama total duration 5,230 ms, 129 prompt tokens, and 54 output tokens. Thinking was disabled and output was bounded to 160 tokens.
-- Gate B — pending: connect confirmation-frame analysis without coupling it to alert creation.
+- Gate B — complete: a narrow Vite middleware route analyzes one 384 px confirmation JPEG with `qwen3.5:0.8b`. The live gateway test returned validated observations in 9,509 ms with 136 prompt tokens and 71 output tokens. Invalid image input returned HTTP 400 and an unrecognized proxy path returned HTTP 404. Incidents are created and rendered before frame capture or the single-concurrency VLM queue runs; Pending, Analyzing, Completed, Failed, and Unavailable states are independent of dispatch.
 - Gate C — pending: left/right and mirrored-observation regression coverage.
 - Gate D — deferred until A–C are stable: optional consent-based video evidence.
 - Gate E — deferred with video/frame buffering.

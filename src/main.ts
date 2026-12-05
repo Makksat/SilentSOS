@@ -8,12 +8,29 @@ import {
   GestureRecognitionPipeline,
   type ProcessedRecognition,
 } from "./recognitionPipeline";
+import {
+  LocalIntelligenceError,
+  analyzeLocalFrame,
+  captureAnalysisFrame,
+  fetchIntelligenceStatus,
+  type IntelligenceMetrics,
+  type IntelligenceState,
+  type VisualObservations,
+} from "./localIntelligence";
 
 const INFERENCE_INTERVAL_MS = 100;
 const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
 const LOCATION_LABEL = "Demo Zone · Station 01";
 
 type IncidentStatus = "new" | "acknowledged" | "resolved";
+
+interface IncidentIntelligence {
+  state: IntelligenceState;
+  model?: string;
+  observations?: VisualObservations;
+  metrics?: IntelligenceMetrics;
+  error?: string;
+}
 
 interface Incident {
   id: string;
@@ -22,6 +39,7 @@ interface Incident {
   location: string;
   status: IncidentStatus;
   dispatch: "simulated";
+  intelligence?: IncidentIntelligence;
 }
 
 const requireElement = <T extends HTMLElement>(id: string): T => {
@@ -56,6 +74,9 @@ const diagnosticEvidence = requireElement("diagnostic-evidence");
 const diagnosticReset = requireElement("diagnostic-reset");
 const diagnosticHand = requireElement("diagnostic-hand");
 const diagnosticPerformance = requireElement("diagnostic-performance");
+const diagnosticVlm = requireElement("diagnostic-vlm");
+const diagnosticVlmCalls = requireElement("diagnostic-vlm-calls");
+const diagnosticAnalyzedFrames = requireElement("diagnostic-analyzed-frames");
 
 const recognitionPipeline = new GestureRecognitionPipeline();
 let recognizer: GestureRecognizer | null = null;
@@ -68,9 +89,13 @@ let inferenceInProgress = false;
 let lastInferenceStartedAt = -Infinity;
 let lastInferenceCompletedAt: number | null = null;
 let smoothedFps: number | null = null;
+let vlmQueue: Promise<void> = Promise.resolve();
+let vlmCallCount = 0;
+let analyzedFrameCount = 0;
 let incidents = loadIncidents();
 
 renderIncidents();
+void refreshIntelligenceStatus();
 
 startButton.addEventListener("click", () => void startMonitoring());
 stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"));
@@ -185,7 +210,10 @@ function inferenceLoop(timestampMs: number): void {
 function processRecognition(result: GestureRecognizerResult, timestampMs: number): void {
   const processed = recognitionPipeline.processResult(result, timestampMs);
   updateRecognitionUi(processed);
-  if (processed.confirmedNow) createIncident();
+  if (processed.confirmedNow) {
+    const incident = createIncident();
+    queueIncidentAnalysis(incident.id);
+  }
 }
 
 function updateRecognitionUi(processed: ProcessedRecognition): void {
@@ -226,7 +254,7 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
   }
 }
 
-function createIncident(): void {
+function createIncident(): Incident {
   const incident: Incident = {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
@@ -234,10 +262,74 @@ function createIncident(): void {
     location: LOCATION_LABEL,
     status: "new",
     dispatch: "simulated",
+    intelligence: { state: "pending" },
   };
   incidents = [incident, ...incidents].slice(0, 20);
   saveIncidents();
   renderIncidents();
+  return incident;
+}
+
+function queueIncidentAnalysis(incidentId: string): void {
+  let imageBase64: string;
+  try {
+    imageBase64 = captureAnalysisFrame(video);
+  } catch (error) {
+    updateIncidentIntelligence(incidentId, {
+      state: "failed",
+      error: error instanceof Error ? error.message : "Confirmation frame capture failed",
+    });
+    return;
+  }
+
+  vlmQueue = vlmQueue
+    .catch(() => undefined)
+    .then(() => analyzeIncidentFrame(incidentId, imageBase64));
+}
+
+async function analyzeIncidentFrame(incidentId: string, imageBase64: string): Promise<void> {
+  updateIncidentIntelligence(incidentId, { state: "analyzing" });
+  vlmCallCount += 1;
+  diagnosticVlmCalls.textContent = String(vlmCallCount);
+
+  try {
+    const result = await analyzeLocalFrame(imageBase64);
+    analyzedFrameCount += result.metrics.analyzedFrames;
+    diagnosticAnalyzedFrames.textContent = String(analyzedFrameCount);
+    diagnosticVlm.textContent = `${result.model} · available`;
+    updateIncidentIntelligence(incidentId, {
+      state: "completed",
+      model: result.model,
+      observations: result.observations,
+      metrics: result.metrics,
+    });
+  } catch (error) {
+    const unavailable = error instanceof LocalIntelligenceError && error.unavailable;
+    updateIncidentIntelligence(incidentId, {
+      state: unavailable ? "unavailable" : "failed",
+      error: error instanceof Error ? error.message : "Local analysis failed",
+    });
+    if (unavailable) diagnosticVlm.textContent = "Unavailable";
+  }
+}
+
+function updateIncidentIntelligence(incidentId: string, intelligence: IncidentIntelligence): void {
+  incidents = incidents.map((incident) =>
+    incident.id === incidentId ? { ...incident, intelligence } : incident);
+  saveIncidents();
+  renderIncidents();
+}
+
+async function refreshIntelligenceStatus(): Promise<void> {
+  diagnosticVlm.textContent = "Checking…";
+  try {
+    const status = await fetchIntelligenceStatus();
+    diagnosticVlm.textContent = status.available && status.model
+      ? `${status.model} · available`
+      : "Unavailable";
+  } catch {
+    diagnosticVlm.textContent = "Unavailable";
+  }
 }
 
 function handleIncidentAction(event: Event): void {
@@ -284,12 +376,52 @@ function renderIncidents(): void {
           <div><span>Location</span><strong>${escapeHtml(incident.location)}</strong></div>
           <div><span>Dispatch</span><strong>Simulated only</strong></div>
         </div>
+        ${renderIncidentIntelligence(incident.intelligence)}
         <div class="incident-actions">
           <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
           <button type="button" data-action="resolve" data-incident-id="${escapeHtml(incident.id)}" ${incident.status === "resolved" ? "disabled" : ""}>Resolve</button>
         </div>
       </article>`;
   }).join("");
+}
+
+function renderIncidentIntelligence(intelligence: IncidentIntelligence | undefined): string {
+  const state = intelligence?.state ?? "unavailable";
+  const stateLabel = state[0]?.toUpperCase() + state.slice(1);
+  if (state !== "completed" || !intelligence?.observations || !intelligence.metrics) {
+    const message = intelligence?.error ?? (
+      state === "pending" ? "Queued for local analysis." :
+      state === "analyzing" ? "Analyzing one confirmation frame locally…" :
+      state === "unavailable" ? "Local vision model is unavailable." :
+      "Local analysis did not complete."
+    );
+    return `
+      <section class="intelligence-block ${escapeHtml(state)}">
+        <div class="intelligence-heading"><strong>Local AI observations</strong><span>${escapeHtml(stateLabel)}</span></div>
+        <p>${escapeHtml(message)}</p>
+        <small>Supplementary context only · never used to trigger or suppress dispatch</small>
+      </section>`;
+  }
+
+  const { observations, metrics } = intelligence;
+  const actions = observations.visibleActions.length > 0
+    ? `<ul>${observations.visibleActions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
+    : "<p>No distinct action was reliably observed.</p>";
+  const limitations = observations.limitations.length > 0
+    ? `<p class="intelligence-limit">Limitations: ${escapeHtml(observations.limitations.join(" · "))}</p>`
+    : "";
+  const tokenText = metrics.promptTokens === null || metrics.outputTokens === null
+    ? "tokens unavailable"
+    : `${metrics.promptTokens} in · ${metrics.outputTokens} out`;
+  return `
+    <section class="intelligence-block completed">
+      <div class="intelligence-heading"><strong>Local AI observations</strong><span>Completed</span></div>
+      <p>${escapeHtml(observations.summary)}</p>
+      ${actions}
+      ${limitations}
+      <small>${escapeHtml(intelligence.model ?? "local model")} · ${(metrics.wallTimeMs / 1_000).toFixed(1)} s · ${escapeHtml(tokenText)} · 1 frame</small>
+      <small>Supplementary context only · never used to trigger or suppress dispatch</small>
+    </section>`;
 }
 
 function stopMonitoring(label: string): void {

@@ -1,0 +1,127 @@
+export type IntelligenceState = "pending" | "analyzing" | "completed" | "failed" | "unavailable";
+
+export interface VisualObservations {
+  summary: string;
+  visibleActions: string[];
+  limitations: string[];
+}
+
+export interface IntelligenceMetrics {
+  wallTimeMs: number;
+  ollamaTotalMs: number | null;
+  promptTokens: number | null;
+  outputTokens: number | null;
+  analyzedFrames: number;
+}
+
+export interface IntelligenceResult {
+  model: string;
+  observations: VisualObservations;
+  metrics: IntelligenceMetrics;
+}
+
+export interface IntelligenceStatus {
+  available: boolean;
+  model: string | null;
+}
+
+export async function fetchIntelligenceStatus(): Promise<IntelligenceStatus> {
+  const response = await fetch("/api/vlm/status", {
+    signal: AbortSignal.timeout(4_000),
+    cache: "no-store",
+  });
+  if (!response.ok) return { available: false, model: null };
+  const value: unknown = await response.json();
+  if (!value || typeof value !== "object") return { available: false, model: null };
+  const status = value as Partial<IntelligenceStatus>;
+  return {
+    available: status.available === true && typeof status.model === "string",
+    model: typeof status.model === "string" ? status.model : null,
+  };
+}
+
+export async function analyzeLocalFrame(imageBase64: string): Promise<IntelligenceResult> {
+  const response = await fetch("/api/vlm/analyze", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(125_000),
+    body: JSON.stringify({ imageBase64 }),
+  });
+
+  if (!response.ok) {
+    let message = `Local analysis failed with HTTP ${response.status}`;
+    try {
+      const payload = await response.json() as { error?: unknown };
+      if (typeof payload.error === "string") message = payload.error;
+    } catch {
+      // Retain the bounded fallback message.
+    }
+    throw new LocalIntelligenceError(message, response.status === 503);
+  }
+
+  return validateIntelligenceResult(await response.json());
+}
+
+export function captureAnalysisFrame(video: HTMLVideoElement): string {
+  if (video.videoWidth === 0 || video.videoHeight === 0) {
+    throw new Error("Camera frame is not ready");
+  }
+  const width = Math.min(384, video.videoWidth);
+  const height = Math.round(width * video.videoHeight / video.videoWidth);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) throw new Error("Frame capture is unavailable");
+  context.drawImage(video, 0, 0, width, height);
+  const encoded = canvas.toDataURL("image/jpeg", 0.72);
+  const commaIndex = encoded.indexOf(",");
+  if (commaIndex < 0) throw new Error("Frame encoding failed");
+  return encoded.slice(commaIndex + 1);
+}
+
+export function validateIntelligenceResult(value: unknown): IntelligenceResult {
+  if (!value || typeof value !== "object") throw new Error("Malformed local analysis response");
+  const candidate = value as Partial<IntelligenceResult>;
+  if (
+    typeof candidate.model !== "string" ||
+    !isObservations(candidate.observations) ||
+    !isMetrics(candidate.metrics)
+  ) {
+    throw new Error("Local analysis response failed runtime validation");
+  }
+  return {
+    model: candidate.model,
+    observations: candidate.observations,
+    metrics: candidate.metrics,
+  };
+}
+
+export class LocalIntelligenceError extends Error {
+  constructor(message: string, readonly unavailable = false) {
+    super(message);
+    this.name = "LocalIntelligenceError";
+  }
+}
+
+function isObservations(value: unknown): value is VisualObservations {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<VisualObservations>;
+  return typeof candidate.summary === "string" &&
+    isStringArray(candidate.visibleActions) &&
+    isStringArray(candidate.limitations);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isMetrics(value: unknown): value is IntelligenceMetrics {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<IntelligenceMetrics>;
+  return typeof candidate.wallTimeMs === "number" &&
+    (candidate.ollamaTotalMs === null || typeof candidate.ollamaTotalMs === "number") &&
+    (candidate.promptTokens === null || typeof candidate.promptTokens === "number") &&
+    (candidate.outputTokens === null || typeof candidate.outputTokens === "number") &&
+    candidate.analyzedFrames === 1;
+}
