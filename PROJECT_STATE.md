@@ -33,3 +33,11 @@
 
 - Perform the post-fix physical webcam verification in `README.md` and calibrate only if diagnostics provide evidence.
 - Optional next mission: add a local VLM behind an independent adapter; do not make core detection depend on it.
+
+## Mission 02 gates
+
+- Gate A — complete: `qwen3.5:0.8b` locally processed a visible 384×233 JPEG and returned schema-valid JSON. Measured wall time 5,340 ms, Ollama total duration 5,230 ms, 129 prompt tokens, and 54 output tokens. Thinking was disabled and output was bounded to 160 tokens.
+- Gate B — pending: connect confirmation-frame analysis without coupling it to alert creation.
+- Gate C — pending: left/right and mirrored-observation regression coverage.
+- Gate D — deferred until A–C are stable: optional consent-based video evidence.
+- Gate E — deferred with video/frame buffering.
