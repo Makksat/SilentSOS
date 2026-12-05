@@ -10,13 +10,19 @@ export interface CriticalSequenceObservation {
 
 export interface CriticalSequenceSnapshot {
   stage: CriticalSequenceStage;
+  previousStage: CriticalSequenceStage;
   confirmedNow: boolean;
   overridesStandard: boolean;
   resetReason: string;
+  candidatePose: GeometricHandPose | null;
+  stageStabilityMs: number;
+  sequenceElapsedMs: number;
+  sequenceRemainingMs: number;
 }
 
 export class CriticalSequenceMachine {
   private stage: CriticalSequenceStage = "idle";
+  private previousStage: CriticalSequenceStage = "idle";
   private handId: string | null = null;
   private sequenceStartedAt: number | null = null;
   private candidatePose: GeometricHandPose | null = null;
@@ -26,9 +32,9 @@ export class CriticalSequenceMachine {
   private resetReason = "none";
 
   constructor(
-    private readonly stableStageMs = 350,
-    private readonly sequenceWindowMs = 8_000,
-    private readonly interruptionToleranceMs = 500,
+    private readonly stableStageMs = 250,
+    private readonly sequenceWindowMs = 10_000,
+    private readonly interruptionToleranceMs = 700,
   ) {}
 
   process(observation: CriticalSequenceObservation): CriticalSequenceSnapshot {
@@ -65,6 +71,7 @@ export class CriticalSequenceMachine {
     if (this.stage === "idle") {
       if (observation.pose === "open-palm" && observation.handId !== null) {
         if (this.stableCandidate("open-palm", now)) {
+          this.previousStage = this.stage;
           this.stage = "open-palm";
           this.handId = observation.handId;
           this.sequenceStartedAt = this.candidateStartedAt;
@@ -84,6 +91,7 @@ export class CriticalSequenceMachine {
       if (observation.pose === "thumb-folded") {
         this.interruptionStartedAt = null;
         if (this.stableCandidate("thumb-folded", now)) {
+          this.previousStage = this.stage;
           this.stage = "thumb-folded";
           this.clearCandidate();
         }
@@ -101,6 +109,7 @@ export class CriticalSequenceMachine {
     if (observation.pose === "closed-fist") {
       this.interruptionStartedAt = null;
       if (this.stableCandidate("closed-fist", now)) {
+        this.previousStage = this.stage;
         this.stage = "completed";
         this.clearCandidate();
         return this.snapshot(true);
@@ -117,6 +126,7 @@ export class CriticalSequenceMachine {
   }
 
   reset(reason = "manual-reset"): void {
+    if (this.stage !== "idle") this.previousStage = this.stage;
     this.stage = "idle";
     this.handId = null;
     this.sequenceStartedAt = null;
@@ -147,11 +157,22 @@ export class CriticalSequenceMachine {
   }
 
   private snapshot(confirmedNow: boolean): CriticalSequenceSnapshot {
+    const now = this.lastFrameAt ?? 0;
+    const sequenceElapsedMs = this.sequenceStartedAt === null
+      ? 0
+      : Math.max(0, now - this.sequenceStartedAt);
     return {
       stage: this.stage,
+      previousStage: this.previousStage,
       confirmedNow,
       overridesStandard: this.stage === "thumb-folded" || this.stage === "completed",
       resetReason: this.resetReason,
+      candidatePose: this.candidatePose,
+      stageStabilityMs: this.candidateStartedAt === null ? 0 : Math.max(0, now - this.candidateStartedAt),
+      sequenceElapsedMs,
+      sequenceRemainingMs: this.sequenceStartedAt === null
+        ? this.sequenceWindowMs
+        : Math.max(0, this.sequenceWindowMs - sequenceElapsedMs),
     };
   }
 }

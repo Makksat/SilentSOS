@@ -153,7 +153,7 @@ describe("GestureRecognitionPipeline", () => {
       pipeline.processResult(landmarkResult("open-palm", "Open_Palm", 0.85), timestampMs);
     }
     for (; timestampMs <= 900; timestampMs += 100) {
-      pipeline.processResult(landmarkResult("thumb-folded", "None", 0.8), timestampMs);
+      pipeline.processResult(landmarkResult("thumb-folded", "Closed_Fist", 0.85), timestampMs);
     }
     let criticalConfirmed = false;
     for (; timestampMs <= 1_400; timestampMs += 100) {

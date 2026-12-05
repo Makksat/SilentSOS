@@ -18,6 +18,14 @@ describe("classifyHandGeometry", () => {
     expect(classifyHandGeometry(makeHandLandmarks("closed-fist")).pose).toBe("closed-fist");
   });
 
+  it("accepts natural across-palm thumb placement without requiring exact palm center", () => {
+    const landmarks = makeHandLandmarks("thumb-folded");
+    landmarks[4] = { x: 0.45, y: 0.4, z: 0 };
+    const result = classifyHandGeometry(landmarks);
+    expect(result.thumbToPalmCenter).toBeGreaterThan(0.7);
+    expect(result.pose).toBe("thumb-folded");
+  });
+
   it("does not misclassify a two-finger gesture as an open palm", () => {
     const result = classifyHandGeometry(makeHandLandmarks("victory"));
     expect(result.pose).toBe("uncertain");

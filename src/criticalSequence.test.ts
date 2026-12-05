@@ -21,8 +21,13 @@ describe("CriticalSequenceMachine", () => {
     const machine = new CriticalSequenceMachine();
     expect(hold(machine, "open-palm", 0, 400).stage).toBe("open-palm");
     expect(hold(machine, "thumb-folded", 500, 900).stage).toBe("thumb-folded");
-    const completed = hold(machine, "closed-fist", 1_000, 1_400);
-    expect(completed.confirmedNow).toBe(true);
+    let confirmed = false;
+    let completed = machine.process({ timestampMs: 1_000, handId: "hand-a", pose: "closed-fist" });
+    for (let timestampMs = 1_100; timestampMs <= 1_400; timestampMs += 100) {
+      completed = machine.process({ timestampMs, handId: "hand-a", pose: "closed-fist" });
+      confirmed ||= completed.confirmedNow;
+    }
+    expect(confirmed).toBe(true);
     expect(completed.stage).toBe("completed");
   });
 

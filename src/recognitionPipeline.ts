@@ -30,7 +30,11 @@ export interface ProcessedRecognition extends ValidationSnapshot {
   geometry: HandGeometryResult;
   classifierAgreement: "unavailable" | "agree" | "geometry-support" | "contradictory" | "classifier-only";
   criticalStage: CriticalSequenceStage;
+  criticalPreviousStage: CriticalSequenceStage;
   criticalConfirmedNow: boolean;
+  criticalStageStabilityMs: number;
+  criticalSequenceRemainingMs: number;
+  criticalResetReason: string;
 }
 
 export class GestureRecognitionPipeline {
@@ -64,7 +68,6 @@ export class GestureRecognitionPipeline {
     let criticalPose = geometry.pose;
     if (
       (geometry.pose === "open-palm" && classifierIsConflicting) ||
-      (geometry.pose === "thumb-folded" && rawGestureName === "Closed_Fist" && rawConfidence >= 0.7) ||
       (geometry.pose === "closed-fist" && !(rawGestureName === "Closed_Fist" && rawConfidence >= 0.5))
     ) {
       criticalPose = "uncertain";
@@ -117,7 +120,11 @@ export class GestureRecognitionPipeline {
       geometry,
       classifierAgreement,
       criticalStage: critical.stage,
+      criticalPreviousStage: critical.previousStage,
       criticalConfirmedNow: critical.confirmedNow,
+      criticalStageStabilityMs: critical.stageStabilityMs,
+      criticalSequenceRemainingMs: critical.sequenceRemainingMs,
+      criticalResetReason: critical.resetReason,
     };
   }
 

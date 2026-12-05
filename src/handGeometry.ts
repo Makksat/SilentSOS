@@ -18,6 +18,9 @@ export interface HandGeometryResult {
     pinky: FingerState;
   };
   available: boolean;
+  thumbToPalmCenter: number | null;
+  palmScale: number | null;
+  geometryQuality: number;
 }
 
 const FINGER_LANDMARKS = [
@@ -50,11 +53,9 @@ export function classifyHandGeometry(landmarks: readonly HandLandmark[]): HandGe
 
   const palmCenter = averagePoint([indexMcp, middleMcp, landmarks[13]!, pinkyMcp]);
   const thumbTip = landmarks[4]!;
-  const thumbIp = landmarks[3]!;
   const thumbTipToCenter = distance(thumbTip, palmCenter) / palmScale;
-  const thumbIpToCenter = distance(thumbIp, palmCenter) / palmScale;
   const thumb: FingerState =
-    thumbTipToCenter <= 0.72 && thumbTipToCenter < thumbIpToCenter * 0.95
+    thumbTipToCenter <= 0.95
       ? "folded"
       : thumbTipToCenter >= 1.05
         ? "extended"
@@ -80,6 +81,9 @@ export function classifyHandGeometry(landmarks: readonly HandLandmark[]): HandGe
     confidence,
     fingers: { thumb, index, middle, ring, pinky },
     available: true,
+    thumbToPalmCenter: thumbTipToCenter,
+    palmScale,
+    geometryQuality: confidence,
   };
 }
 
@@ -169,5 +173,8 @@ function unavailableResult(): HandGeometryResult {
       pinky: "uncertain",
     },
     available: false,
+    thumbToPalmCenter: null,
+    palmScale: null,
+    geometryQuality: 0,
   };
 }

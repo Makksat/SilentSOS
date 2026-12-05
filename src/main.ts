@@ -104,6 +104,12 @@ const diagnosticGeometry = requireElement("diagnostic-geometry");
 const diagnosticAgreement = requireElement("diagnostic-agreement");
 const criticalStage = requireElement("critical-stage");
 const activeIndicator = requireElement("active-indicator");
+const diagnosticFingers = requireElement("diagnostic-fingers");
+const diagnosticThumb = requireElement("diagnostic-thumb");
+const diagnosticSequencePrevious = requireElement("diagnostic-sequence-previous");
+const diagnosticSequenceStability = requireElement("diagnostic-sequence-stability");
+const diagnosticSequenceTimeout = requireElement("diagnostic-sequence-timeout");
+const diagnosticSequenceReset = requireElement("diagnostic-sequence-reset");
 
 const recognitionPipeline = new GestureRecognitionPipeline();
 const frameEvidenceBuffer = new FrameEvidenceBuffer();
@@ -282,6 +288,16 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
     ? `${processed.geometry.pose} · ${Math.round(processed.geometry.confidence * 100)}%`
     : "Unavailable";
   diagnosticAgreement.textContent = processed.classifierAgreement;
+  diagnosticFingers.textContent = Object.entries(processed.geometry.fingers)
+    .map(([finger, state]) => `${finger}: ${state}`)
+    .join(" · ");
+  diagnosticThumb.textContent = processed.geometry.thumbToPalmCenter === null
+    ? "Unavailable"
+    : `${processed.geometry.thumbToPalmCenter.toFixed(2)} palm units · quality ${Math.round(processed.geometry.geometryQuality * 100)}%`;
+  diagnosticSequencePrevious.textContent = formatCriticalStage(processed.criticalPreviousStage);
+  diagnosticSequenceStability.textContent = `${processed.criticalStageStabilityMs.toFixed(0)} ms`;
+  diagnosticSequenceTimeout.textContent = `${(processed.criticalSequenceRemainingMs / 1_000).toFixed(1)} s`;
+  diagnosticSequenceReset.textContent = processed.criticalResetReason;
   criticalStage.textContent = formatCriticalStage(processed.criticalStage);
   criticalStage.className = processed.criticalStage === "completed" ? "critical" : "";
 
@@ -828,6 +844,12 @@ function resetRecognitionUi(): void {
   diagnosticAgreement.textContent = "Unavailable";
   criticalStage.textContent = "Idle";
   criticalStage.className = "";
+  diagnosticFingers.textContent = "—";
+  diagnosticThumb.textContent = "—";
+  diagnosticSequencePrevious.textContent = "Idle";
+  diagnosticSequenceStability.textContent = "0 ms";
+  diagnosticSequenceTimeout.textContent = "10.0 s";
+  diagnosticSequenceReset.textContent = "manual-reset";
 }
 
 function updatePerformanceMetrics(completedAt: number, latencyMs: number): void {
