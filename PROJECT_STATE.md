@@ -18,7 +18,7 @@
 
 ## Verification
 
-- `npm test`: passed, 36 tests across 7 files on 2026-12-05.
+- `npm test`: passed, 37 tests across 7 files on 2026-12-05.
 - `npm run build`: passed with Vite 8.4.1 on 2026-12-05.
 - Local dev server: index, model (8,373,440 bytes), and WASM (14,936,533 bytes) each returned HTTP 200.
 - Browser UI automation: not available in this environment.
@@ -26,12 +26,15 @@
 
 ## Blockers
 
-- No core implementation blocker. Confirmation-frame VLM display and the optional frame-evidence fallback remain physically unverified in the browser.
+- Critical assistance remains physically unverified after the Mission 04 correction.
+- Genuine playable pre/post incident video is incomplete; the consent-based still-frame fallback is the release evidence format.
+- Expanded temporal contextual reports fail closed when the selected local model cannot satisfy the strict semantic contract.
 
 ## Next steps
 
-- Perform the Mission 02 physical checks in `README.md`, especially confirmation-frame observations and opt-in frame cleanup.
-- Calibrate left-hand recognition only if raw/smoothed confidence and handedness diagnostics provide evidence.
+- Physically test the calibrated critical sequence with both hands using the expanded landmark diagnostics.
+- Validate strict contextual reports on consented human-interaction evidence before relaxing or changing the contract.
+- Prototype finalized MediaRecorder segments and remux/playback in a camera-capable browser before claiming video support.
 
 ## Mission 02 gates
 

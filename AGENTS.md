@@ -6,7 +6,8 @@
 - Keep gesture timing deterministic and covered by focused unit tests.
 - Use monotonic time for inference and validation. Never merge validation across stale frames or hand changes.
 - Require a genuine gesture release before rearming an incident.
-- Store incident metadata only. Never record or persist images, video, landmarks, or biometric data.
+- Store incident metadata and AI-generated text only. Optional evidence requires explicit consent, remains bounded in memory, and must be cleared on withdrawal, stop, reload, expiry, or deletion. Never persist landmarks or biometric data.
 - Keep MediaPipe WASM and model files in `public/`; runtime CDN dependencies are prohibited.
-- Treat local VLM support as a future optional adapter. The core workflow must not depend on it.
+- Keep local VLM support optional and serialized. Alerts must never depend on contextual analysis availability or output.
+- Critical assistance remains experimental until physically accepted with both hands. Never present geometry as proof of danger or a trapped thumb.
 - Before handoff, run `npm test` and `npm run build`, and record truthful results in `PROJECT_STATE.md`.
