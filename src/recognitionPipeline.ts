@@ -16,6 +16,7 @@ export interface RecognitionResultLike {
 export interface ProcessedRecognition extends ValidationSnapshot {
   rawGestureName: string | null;
   rawConfidence: number;
+  rawHandedness: string | null;
   handId: string | null;
   handContinuity: HandContinuity;
 }
@@ -27,14 +28,14 @@ export class GestureRecognitionPipeline {
   processResult(result: RecognitionResultLike, timestampMs: number): ProcessedRecognition {
     const topGesture = result.gestures[0]?.[0];
     const wrist = result.landmarks[0]?.[0];
-    const handedness = result.handedness[0]?.[0]?.categoryName ?? "Unknown";
+    const rawHandedness = result.handedness[0]?.[0]?.categoryName ?? null;
     const rawGestureName = topGesture?.categoryName ?? null;
     const rawConfidence = topGesture?.score ?? 0;
 
     let handId: string | null = null;
     let handContinuity: HandContinuity;
     if (wrist) {
-      const identity = this.handTracker.identify(timestampMs, handedness, wrist);
+      const identity = this.handTracker.identify(timestampMs, rawHandedness ?? "Unknown", wrist);
       handId = identity.id;
       handContinuity = identity.continuity;
     } else {
@@ -52,6 +53,7 @@ export class GestureRecognitionPipeline {
       ...snapshot,
       rawGestureName,
       rawConfidence,
+      rawHandedness,
       handId,
       handContinuity,
     };

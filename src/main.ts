@@ -235,7 +235,11 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
   diagnosticState.textContent = processed.phase;
   diagnosticEvidence.textContent = `${processed.elapsedMs.toFixed(0)} ms`;
   diagnosticReset.textContent = processed.lastResetReason;
-  diagnosticHand.textContent = `${processed.handContinuity}${processed.handId ? ` · ${processed.handId}` : ""}`;
+  diagnosticHand.textContent = [
+    processed.handContinuity,
+    processed.rawHandedness,
+    processed.handId,
+  ].filter(Boolean).join(" · ");
 
   recognitionBadge.className = "badge";
   if (processed.phase === "validating") {
