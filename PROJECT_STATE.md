@@ -77,3 +77,13 @@
 - The incident center remains below monitoring. The newest report is expanded and prior reports are collapsed while all acknowledge, resolve, evidence, and contextual-report controls remain available.
 - Static DOM audit found 47 unique IDs, 44 required runtime bindings, no duplicate IDs, and no missing bindings. Automated browser visual/fullscreen verification was unavailable because this environment exposed no controllable browser; physical responsive/fullscreen acceptance remains required.
 - Post-change verification on 2026-12-05: `npm test` passed 37/37 tests across seven files, `npm run build` passed with TypeScript and Vite 8.4.1, and a temporary local Vite server returned HTTP 200 for the dashboard.
+
+## Mission 04.3 legacy-history startup correction
+
+- Confirmed runtime root cause: `renderTemporalIntelligence` treated any stored report with `state: "completed"`, an observations object, and metrics as the current schema, then called `.join()` on newly required contextual arrays. Mission 03 records can lack `observations.observations` and the other contextual arrays, causing top-level initialization to stop before camera controls were wired.
+- Incident history now passes through a backward-compatible normalization boundary. Mission 01 metadata-only records, Mission 02 single-frame reports, Mission 03 temporal reports, and current records are retained. Missing or incompatible historical reports are explicitly marked unavailable; malformed nested payloads are retained under `legacy` metadata rather than discarded or represented as observations.
+- Corrupted JSON and malformed top-level records remain untouched in localStorage. Persistence is disabled for that session with a visible warning so later actions cannot overwrite the original data.
+- Both intelligence renderers validate every string, array, state, and metric they use. Each incident card also has an independent fallback, so one malformed record cannot prevent the dashboard or camera controls from initializing.
+- Monitoring, fullscreen, incident-action, and evidence listeners are registered before incident rendering. Optional VLM status discovery runs afterward and remains non-blocking.
+- Regression coverage includes Mission 01/02/03/current schemas, missing/null/incorrectly typed arrays and temporal fields, malformed contextual objects, mixed histories, corrupted JSON, a malformed top-level record, 15 active legacy incidents, and defensive renderer initialization.
+- Verification on 2026-12-05: `npm test` passed 47/47 tests across eight files and `npm run build` passed with TypeScript and Vite 8.4.1. Browser automation was unavailable because no controllable browser was exposed. Physical Firefox startup with the user's 15-record history remains required.

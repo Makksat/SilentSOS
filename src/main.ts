@@ -14,10 +14,6 @@ import {
   analyzeLocalFrames,
   captureAnalysisFrame,
   fetchIntelligenceStatus,
-  type IntelligenceMetrics,
-  type IntelligenceState,
-  type TemporalObservations,
-  type VisualObservations,
 } from "./localIntelligence";
 import {
   FrameEvidenceBuffer,
@@ -25,43 +21,22 @@ import {
   type EvidenceMetadata,
 } from "./frameEvidence";
 import { findUpgradeableStandardIncident } from "./incidentPriority";
+import {
+  INCIDENT_STORAGE_KEY,
+  loadIncidentHistory,
+  type AssistanceLevel,
+  type Incident,
+  type IncidentIntelligence,
+  type IncidentStatus,
+  type IncidentTemporalIntelligence,
+} from "./incidentHistory";
+import {
+  renderIncidentIntelligence,
+  renderTemporalIntelligence,
+} from "./incidentPresentation";
 
 const INFERENCE_INTERVAL_MS = 100;
-const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
 const LOCATION_LABEL = "Demo Zone · Station 01";
-
-type IncidentStatus = "new" | "acknowledged" | "resolved";
-type AssistanceLevel = "standard" | "critical";
-
-interface IncidentIntelligence {
-  state: IntelligenceState;
-  model?: string;
-  observations?: VisualObservations;
-  metrics?: IntelligenceMetrics;
-  error?: string;
-}
-
-interface IncidentTemporalIntelligence {
-  state: IntelligenceState;
-  model?: string;
-  observations?: TemporalObservations;
-  metrics?: IntelligenceMetrics;
-  error?: string;
-}
-
-interface Incident {
-  id: string;
-  timestamp: string;
-  gesture: "Open Palm";
-  location: string;
-  status: IncidentStatus;
-  dispatch: "simulated";
-  level?: AssistanceLevel;
-  criticalConfirmedAt?: string;
-  intelligence?: IncidentIntelligence;
-  evidence?: EvidenceMetadata;
-  temporalIntelligence?: IncidentTemporalIntelligence;
-}
 
 const requireElement = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -130,10 +105,9 @@ let vlmQueue: Promise<void> = Promise.resolve();
 let vlmCallCount = 0;
 let analyzedFrameCount = 0;
 let frameCaptureIntervalId: number | null = null;
-let incidents = loadIncidents();
-
-renderIncidents();
-void refreshIntelligenceStatus();
+const incidentHistory = loadIncidentHistory(localStorage);
+let incidents = incidentHistory.incidents;
+const canPersistIncidentHistory = incidentHistory.canPersist;
 
 startButton.addEventListener("click", () => void startMonitoring());
 stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"));
@@ -141,6 +115,12 @@ fullscreenButton.addEventListener("click", () => void toggleCameraFullscreen());
 incidentList.addEventListener("click", handleIncidentAction);
 evidenceConsent.addEventListener("change", handleEvidenceConsentChange);
 document.addEventListener("fullscreenchange", updateFullscreenUi);
+window.addEventListener("beforeunload", stopMediaTracks);
+
+renderIncidents();
+if (incidentHistory.warning) showError(incidentHistory.warning);
+if (incidentHistory.requiresMigration && canPersistIncidentHistory) saveIncidents();
+void refreshIntelligenceStatus();
 
 if (typeof cameraPanel.requestFullscreen !== "function") {
   fullscreenButton.disabled = true;
@@ -472,32 +452,42 @@ function renderIncidents(): void {
     return;
   }
 
-  incidentList.innerHTML = incidents.map((incident, index) => {
+  incidentList.innerHTML = incidents.map(renderIncidentCardSafely).join("");
+}
+
+function renderIncidentCardSafely(incident: Incident, index: number): string {
+  try {
     const date = new Date(incident.timestamp);
     const safeStatus = escapeHtml(incident.status);
     const level = incident.level ?? "standard";
     return `
-      <details class="incident-card ${safeStatus} ${level}" ${index === 0 ? "open" : ""}>
-        <summary class="incident-topline">
-          <span class="incident-status">${level === "critical" ? "Critical" : "Standard"} · ${formatStatus(incident.status)}</span>
-          <time datetime="${escapeHtml(incident.timestamp)}">${escapeHtml(date.toLocaleString())}</time>
-        </summary>
-        <div class="incident-details">
-          <div><span>Gesture</span><strong>${escapeHtml(incident.gesture)}</strong></div>
-          <div><span>Assistance</span><strong>${level === "critical" ? "Critical priority" : "Standard"}</strong></div>
-          <div><span>Location</span><strong>${escapeHtml(incident.location)}</strong></div>
-          <div><span>Dispatch</span><strong>Simulated only</strong></div>
-        </div>
-        ${level === "critical" ? "<p class=\"critical-disclaimer\">Application-defined priority notification; not proof of danger and no emergency service is contacted.</p>" : ""}
-        ${renderIncidentIntelligence(incident.intelligence)}
-        ${renderTemporalIntelligence(incident.temporalIntelligence)}
-        ${renderIncidentEvidence(incident)}
-        <div class="incident-actions">
-          <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
-          <button type="button" data-action="resolve" data-incident-id="${escapeHtml(incident.id)}" ${incident.status === "resolved" ? "disabled" : ""}>Resolve</button>
-        </div>
+        <details class="incident-card ${safeStatus} ${level}" ${index === 0 ? "open" : ""}>
+          <summary class="incident-topline">
+            <span class="incident-status">${level === "critical" ? "Critical" : "Standard"} · ${formatStatus(incident.status)}</span>
+            <time datetime="${escapeHtml(incident.timestamp)}">${escapeHtml(date.toLocaleString())}</time>
+          </summary>
+          <div class="incident-details">
+            <div><span>Gesture</span><strong>${escapeHtml(incident.gesture)}</strong></div>
+            <div><span>Assistance</span><strong>${level === "critical" ? "Critical priority" : "Standard"}</strong></div>
+            <div><span>Location</span><strong>${escapeHtml(incident.location)}</strong></div>
+            <div><span>Dispatch</span><strong>Simulated only</strong></div>
+          </div>
+          ${level === "critical" ? "<p class=\"critical-disclaimer\">Application-defined priority notification; not proof of danger and no emergency service is contacted.</p>" : ""}
+          ${renderIncidentIntelligence(incident.intelligence)}
+          ${renderTemporalIntelligence(incident.temporalIntelligence)}
+          ${renderIncidentEvidence(incident)}
+          <div class="incident-actions">
+            <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
+            <button type="button" data-action="resolve" data-incident-id="${escapeHtml(incident.id)}" ${incident.status === "resolved" ? "disabled" : ""}>Resolve</button>
+          </div>
+        </details>`;
+  } catch {
+    return `
+      <details class="incident-card" ${index === 0 ? "open" : ""}>
+        <summary class="incident-topline"><span class="incident-status">Historical incident unavailable</span></summary>
+        <p>Stored incident information could not be displayed safely. Monitoring remains available.</p>
       </details>`;
-  }).join("");
+  }
 }
 
 function updateActiveIncidentIndicator(): void {
@@ -733,85 +723,6 @@ function estimateBase64Bytes(value: string): number {
   return Math.max(0, Math.floor(value.length * 3 / 4) - padding);
 }
 
-function renderIncidentIntelligence(intelligence: IncidentIntelligence | undefined): string {
-  const state = intelligence?.state ?? "unavailable";
-  const stateLabel = state[0]?.toUpperCase() + state.slice(1);
-  if (state !== "completed" || !intelligence?.observations || !intelligence.metrics) {
-    const message = intelligence?.error ?? (
-      state === "pending" ? "Queued for local analysis." :
-      state === "analyzing" ? "Analyzing one confirmation frame locally…" :
-      state === "unavailable" ? "Local vision model is unavailable." :
-      "Local analysis did not complete."
-    );
-    return `
-      <section class="intelligence-block ${escapeHtml(state)}">
-        <div class="intelligence-heading"><strong>Local AI observations</strong><span>${escapeHtml(stateLabel)}</span></div>
-        <p>${escapeHtml(message)}</p>
-        <small>Supplementary context only · never used to trigger or suppress dispatch</small>
-      </section>`;
-  }
-
-  const { observations, metrics } = intelligence;
-  const actions = observations.visibleActions.length > 0
-    ? `<ul>${observations.visibleActions.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
-    : "<p>No distinct action was reliably observed.</p>";
-  const limitations = observations.limitations.length > 0
-    ? `<p class="intelligence-limit">Limitations: ${escapeHtml(observations.limitations.join(" · "))}</p>`
-    : "";
-  const tokenText = metrics.promptTokens === null || metrics.outputTokens === null
-    ? "tokens unavailable"
-    : `${metrics.promptTokens} in · ${metrics.outputTokens} out`;
-  return `
-    <section class="intelligence-block completed">
-      <div class="intelligence-heading"><strong>Local AI observations</strong><span>Completed</span></div>
-      <p>${escapeHtml(observations.summary)}</p>
-      ${actions}
-      ${limitations}
-      <small>${escapeHtml(intelligence.model ?? "local model")} · ${(metrics.wallTimeMs / 1_000).toFixed(1)} s · ${escapeHtml(tokenText)} · 1 frame</small>
-      <small>Supplementary context only · never used to trigger or suppress dispatch</small>
-    </section>`;
-}
-
-function renderTemporalIntelligence(
-  intelligence: IncidentTemporalIntelligence | undefined,
-): string {
-  if (!intelligence) return "";
-  const label = intelligence.state[0]?.toUpperCase() + intelligence.state.slice(1);
-  if (intelligence.state !== "completed" || !intelligence.observations || !intelligence.metrics) {
-    const message = intelligence.error ?? (
-      intelligence.state === "pending"
-        ? "Waiting for post-event timestamped frames."
-        : intelligence.state === "analyzing"
-          ? "Comparing selected chronological frames locally…"
-          : "Temporal analysis is unavailable."
-    );
-    return `
-      <section class="intelligence-block ${escapeHtml(intelligence.state)}">
-        <div class="intelligence-heading"><strong>Temporal local AI observations</strong><span>${escapeHtml(label)}</span></div>
-        <p>${escapeHtml(message)}</p>
-      </section>`;
-  }
-  const { observations, metrics } = intelligence;
-  return `
-    <section class="intelligence-block completed">
-      <div class="intelligence-heading"><strong>Temporal local AI observations</strong><span>Completed</span></div>
-      <p>${escapeHtml(observations.summary)}</p>
-      <ul>
-        <li><strong>Before:</strong> ${escapeHtml(observations.before)}</li>
-        <li><strong>During:</strong> ${escapeHtml(observations.during)}</li>
-        <li><strong>After:</strong> ${escapeHtml(observations.after)}</li>
-      </ul>
-      <p><strong>Observations:</strong> ${escapeHtml(observations.observations.join(" · "))}</p>
-      <p><strong>Potential concerns:</strong> ${escapeHtml(observations.potential_concerns.join(" · "))}</p>
-      <p><strong>Alternative explanations:</strong> ${escapeHtml(observations.alternative_explanations.join(" · "))}</p>
-      <p><strong>Suggested check-in:</strong> ${escapeHtml(observations.suggested_operator_action)}</p>
-      <p><strong>Uncertainty:</strong> ${escapeHtml(observations.uncertainty)}</p>
-      <p class="intelligence-limit">Evidence limitations: ${escapeHtml(observations.evidence_limitations.join(" · "))}</p>
-      <small>${escapeHtml(intelligence.model ?? "local model")} · ${(metrics.wallTimeMs / 1_000).toFixed(1)} s · ${metrics.promptTokens ?? "?"} in · ${metrics.outputTokens ?? "?"} out · ${metrics.analyzedFrames} sampled frames</small>
-      <small>Sparse sampled frames only; unseen intervals were not analyzed.</small>
-    </section>`;
-}
-
 function stopMonitoring(label: string): void {
   ++monitoringGeneration;
   isMonitoring = false;
@@ -928,33 +839,11 @@ function resetMetrics(): void {
   diagnosticPerformance.textContent = "Measuring";
 }
 
-function loadIncidents(): Incident[] {
-  try {
-    const raw = localStorage.getItem(INCIDENT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isIncident).slice(0, 20).map((incident) =>
-      incident.evidence && incident.evidence.state !== "deleted"
-        ? { ...incident, evidence: deletedEvidence("Temporary frames were cleared when the page reloaded") }
-        : incident);
-  } catch {
-    return [];
-  }
-}
-
-function isIncident(value: unknown): value is Incident {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<Incident>;
-  return typeof candidate.id === "string" &&
-    typeof candidate.timestamp === "string" &&
-    candidate.gesture === "Open Palm" &&
-    typeof candidate.location === "string" &&
-    ["new", "acknowledged", "resolved"].includes(candidate.status ?? "") &&
-    candidate.dispatch === "simulated";
-}
-
 function saveIncidents(): void {
+  if (!canPersistIncidentHistory) {
+    showError("Incident history changes are session-only because unreadable stored data is being preserved.");
+    return;
+  }
   try {
     localStorage.setItem(INCIDENT_STORAGE_KEY, JSON.stringify(incidents));
   } catch {
@@ -1001,5 +890,3 @@ function escapeHtml(value: string): string {
   element.textContent = value;
   return element.innerHTML;
 }
-
-window.addEventListener("beforeunload", stopMediaTracks);
