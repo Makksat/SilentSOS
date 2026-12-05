@@ -1,0 +1,47 @@
+{
+  "recordedAt": "2026-12-05",
+  "model": "qwen3.5:0.8b",
+  "hardware": "Intel MacBook 2019, i7-8850H, 16 GB RAM, CPU-only",
+  "trial": {
+    "description": "Three identical chronological 384x233 landscape JPEG frames",
+    "imageBytesEach": 17586,
+    "groundTruth": "The same static landscape appears in all three samples; no motion or interaction is present."
+  },
+  "individualRequests": {
+    "requestCount": 3,
+    "wallTimeMs": 47486,
+    "promptTokens": 546,
+    "outputTokens": 183,
+    "totalTokens": 729,
+    "requestPayloadBytes": 70398,
+    "outputValidity": true,
+    "observableAccuracy": "All three outputs described a landscape and made no motion, demographic, identity, emotion, medical, danger, or intent claim."
+  },
+  "temporalRequest": {
+    "requestCount": 1,
+    "wallTimeMs": 11840,
+    "promptTokens": 458,
+    "outputTokens": 140,
+    "totalTokens": 598,
+    "requestPayloadBytes": 70530,
+    "outputValidity": true,
+    "observableAccuracy": "Correctly reported no changes across the sampled frames and explicitly stated that sparse snapshots do not cover unseen intervals."
+  },
+  "measuredDifference": {
+    "wallTimeReductionPercent": 75.1,
+    "requestReductionPercent": 66.7,
+    "totalTokenReductionPercent": 18.0
+  },
+  "memory": {
+    "ollamaLoadedModelBytesApproximate": 571473920,
+    "ollamaReportedLoadedModel": "545 MB",
+    "benchmarkClientRssBeforeBytes": 38928384,
+    "benchmarkClientRssAfterBytes": 58843136,
+    "benchmarkClientRssDeltaBytes": 19914752
+  },
+  "notMeasured": [
+    "Gesture recognition FPS and latency during this standalone benchmark",
+    "Browser memory during an actual incident",
+    "Physical webcam temporal-summary quality"
+  ]
+}

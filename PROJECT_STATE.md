@@ -18,7 +18,7 @@
 
 ## Verification
 
-- `npm test`: passed, 22 tests across 4 files on 2026-12-05.
+- `npm test`: passed, 36 tests across 7 files on 2026-12-05.
 - `npm run build`: passed with Vite 8.4.1 on 2026-12-05.
 - Local dev server: index, model (8,373,440 bytes), and WASM (14,936,533 bytes) each returned HTTP 200.
 - Browser UI automation: not available in this environment.
@@ -45,5 +45,14 @@
 
 - Gate A — complete in automated regression: the existing five-second standard assistance path remains operational.
 - Gate B — complete in automated coverage, physical verification pending: a landmark supplementary classifier uses 3D joint angles and palm-normalized distances for four finger states and thumb position. Strong geometry can support weak/`None` canned open-palm output, but never overrides a confident contradictory gesture. Mirrored and scaled hands classify symmetrically; Victory and incomplete landmarks remain non-confirming.
-- Gate C — sequence core complete in tests, interface wiring pending: stable ordered open-palm → thumb-folded → closed-fist stages are required on the same hand within eight seconds. A standalone closed fist, wrong order, timeout, stale frames, uncertainty, or hand change cannot confirm critical assistance.
-- Gates D–F — pending.
+- Gate C — complete in automated coverage, physical verification pending: stable ordered open-palm → thumb-folded → closed-fist stages are required on the same hand within eight seconds. A standalone closed fist, wrong order, timeout, stale frames, uncertainty, or hand change cannot confirm critical assistance. Critical confirmation upgrades a recent active standard incident rather than duplicating it; otherwise it creates a critical incident. The dashboard shows amber standard and red critical presentation, current sequence stage, and active counts.
+- Gate D — complete locally, physical incident verification pending: one queued multi-image request analyzes three to five timestamped evidence frames after post-event collection. Structured output contains summary, before, during, after, and limitations; prompts prohibit demographics, identity, emotion, medical/danger/crime/intent claims and unsupported single-frame motion. A genuine three-image request returned valid JSON and correctly reported no change across identical frames.
+- Gate E — complete for one controlled trial: three individual requests took 47,486 ms and 729 total tokens; one three-image request took 11,840 ms and 598 tokens. Measured reductions were 75.1% wall time, 66.7% request count, and 18.0% tokens. Ollama reported 545 MB loaded on CPU. Full results are in `benchmarks/`.
+- Gate F — complete: 36 tests across seven files pass and the production TypeScript/Vite build succeeds.
+
+## Mission 03 remaining limitations
+
+- Landmark-assisted left-hand recognition and the critical sequence have not been accepted with a physical camera. Geometry is supplementary and conservatively remains uncertain when landmarks disagree or are incomplete.
+- Thumb-folded geometry indicates visible landmark position only; it does not prove that a thumb is trapped or that danger exists.
+- Temporal inference was verified with controlled local images, not a physical incident. It analyzes three to five sparse frames and cannot observe intervals between them.
+- Gesture FPS and latency during simultaneous browser VLM inference were not measured.
