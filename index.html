@@ -90,6 +90,9 @@
             <span>Active assistance</span>
             <strong id="sidebar-active-status">None</strong>
           </div>
+          <button class="button manual-critical" id="manual-critical-button" type="button" title="Create a simulated high-priority assistance incident manually">
+            Manual high-priority assistance
+          </button>
 
           <div class="validation-block">
             <div class="validation-labels">
@@ -147,6 +150,15 @@
               <div><dt>Analyzed frames</dt><dd id="diagnostic-analyzed-frames">0</dd></div>
               <div><dt>Frame buffer</dt><dd id="diagnostic-buffer">Disabled</dd></div>
             </dl>
+            <div class="calibration-controls">
+              <label title="Record numerical gesture diagnostics only; no images or video">
+                <input id="calibration-consent" type="checkbox" />
+                Landmark calibration
+              </label>
+              <span id="calibration-status">Off · no images</span>
+              <button id="calibration-download" type="button" disabled>Download JSON</button>
+              <button id="calibration-clear" type="button" disabled>Clear</button>
+            </div>
           </details>
         </section>
 

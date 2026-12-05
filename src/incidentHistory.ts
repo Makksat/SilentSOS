@@ -32,7 +32,8 @@ export interface IncidentTemporalIntelligence {
 export interface Incident {
   id: string;
   timestamp: string;
-  gesture: "Open Palm";
+  gesture: "Open Palm" | "Manual operator trigger";
+  trigger?: "gesture" | "manual";
   location: string;
   status: IncidentStatus;
   dispatch: "simulated";
@@ -127,7 +128,7 @@ function normalizeIncident(value: unknown): { incident: Incident; changed: boole
   if (
     typeof value.id !== "string" ||
     typeof value.timestamp !== "string" ||
-    value.gesture !== "Open Palm" ||
+    (value.gesture !== "Open Palm" && value.gesture !== "Manual operator trigger") ||
     typeof value.location !== "string" ||
     !isIncidentStatus(value.status) ||
     value.dispatch !== "simulated"
@@ -142,13 +143,18 @@ function normalizeIncident(value: unknown): { incident: Incident; changed: boole
     ? value.level
     : "standard";
   const levelChanged = value.level !== level;
+  const trigger = value.trigger === "manual" || value.gesture === "Manual operator trigger"
+    ? "manual"
+    : "gesture";
+  const triggerChanged = value.trigger !== trigger;
 
   return {
     incident: {
       ...value,
       id: value.id,
       timestamp: value.timestamp,
-      gesture: "Open Palm",
+      gesture: value.gesture,
+      trigger,
       location: value.location,
       status: value.status,
       dispatch: "simulated",
@@ -160,7 +166,7 @@ function normalizeIncident(value: unknown): { incident: Incident; changed: boole
       temporalIntelligence: temporal.value,
       evidence: evidence.value,
     },
-    changed: levelChanged || intelligence.changed || temporal.changed || evidence.changed,
+    changed: levelChanged || triggerChanged || intelligence.changed || temporal.changed || evidence.changed,
   };
 }
 

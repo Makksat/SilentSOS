@@ -34,6 +34,7 @@ import {
   renderIncidentIntelligence,
   renderTemporalIntelligence,
 } from "./incidentPresentation";
+import { CalibrationTraceRecorder } from "./calibrationTrace";
 
 const INFERENCE_INTERVAL_MS = 100;
 const LOCATION_LABEL = "Demo Zone · Station 01";
@@ -82,15 +83,21 @@ const diagnosticAgreement = requireElement("diagnostic-agreement");
 const criticalStage = requireElement("critical-stage");
 const activeIndicator = requireElement("active-indicator");
 const sidebarActiveStatus = requireElement("sidebar-active-status");
+const manualCriticalButton = requireElement<HTMLButtonElement>("manual-critical-button");
 const diagnosticFingers = requireElement("diagnostic-fingers");
 const diagnosticThumb = requireElement("diagnostic-thumb");
 const diagnosticSequencePrevious = requireElement("diagnostic-sequence-previous");
 const diagnosticSequenceStability = requireElement("diagnostic-sequence-stability");
 const diagnosticSequenceTimeout = requireElement("diagnostic-sequence-timeout");
 const diagnosticSequenceReset = requireElement("diagnostic-sequence-reset");
+const calibrationConsent = requireElement<HTMLInputElement>("calibration-consent");
+const calibrationStatus = requireElement("calibration-status");
+const calibrationDownload = requireElement<HTMLButtonElement>("calibration-download");
+const calibrationClear = requireElement<HTMLButtonElement>("calibration-clear");
 
 const recognitionPipeline = new GestureRecognitionPipeline();
 const frameEvidenceBuffer = new FrameEvidenceBuffer();
+const calibrationTrace = new CalibrationTraceRecorder();
 let recognizer: GestureRecognizer | null = null;
 let recognizerPromise: Promise<GestureRecognizer> | null = null;
 let stream: MediaStream | null = null;
@@ -114,6 +121,10 @@ stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"))
 fullscreenButton.addEventListener("click", () => void toggleCameraFullscreen());
 incidentList.addEventListener("click", handleIncidentAction);
 evidenceConsent.addEventListener("change", handleEvidenceConsentChange);
+manualCriticalButton.addEventListener("click", () => handleCriticalConfirmation("manual"));
+calibrationConsent.addEventListener("change", handleCalibrationConsentChange);
+calibrationDownload.addEventListener("click", downloadCalibrationTrace);
+calibrationClear.addEventListener("click", clearCalibrationTrace);
 document.addEventListener("fullscreenchange", updateFullscreenUi);
 window.addEventListener("beforeunload", stopMediaTracks);
 
@@ -236,7 +247,12 @@ function inferenceLoop(timestampMs: number): void {
 }
 
 function processRecognition(result: GestureRecognizerResult, timestampMs: number): void {
-  const processed = recognitionPipeline.processResult(result, timestampMs);
+  const aspectRatio = video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1;
+  const processed = recognitionPipeline.processResult(result, timestampMs, aspectRatio);
+  if (calibrationConsent.checked) {
+    calibrationTrace.record(result, processed, timestampMs);
+    updateCalibrationUi();
+  }
   updateRecognitionUi(processed);
   if (processed.criticalConfirmedNow) {
     handleCriticalConfirmation();
@@ -276,7 +292,7 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
     processed.handId,
   ].filter(Boolean).join(" · ");
   diagnosticGeometry.textContent = processed.geometry.available
-    ? `${processed.geometry.pose} · ${Math.round(processed.geometry.confidence * 100)}%`
+    ? `${processed.geometry.pose} · quality ${Math.round(processed.geometry.geometryQuality * 100)}% · ${processed.geometry.source}`
     : "Unavailable";
   diagnosticAgreement.textContent = processed.classifierAgreement;
   diagnosticFingers.textContent = Object.entries(processed.geometry.fingers)
@@ -309,11 +325,15 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
   }
 }
 
-function createIncident(level: AssistanceLevel): Incident {
+function createIncident(
+  level: AssistanceLevel,
+  trigger: "gesture" | "manual" = "gesture",
+): Incident {
   const incident: Incident = {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
-    gesture: "Open Palm",
+    gesture: trigger === "manual" ? "Manual operator trigger" : "Open Palm",
+    trigger,
     location: LOCATION_LABEL,
     status: "new",
     dispatch: "simulated",
@@ -327,20 +347,29 @@ function createIncident(level: AssistanceLevel): Incident {
   return incident;
 }
 
-function handleCriticalConfirmation(): void {
+function handleCriticalConfirmation(trigger: "gesture" | "manual" = "gesture"): void {
   const now = Date.now();
   const existingId = findUpgradeableStandardIncident(incidents, now);
 
   if (existingId) {
     incidents = incidents.map((incident) => incident.id === existingId
-      ? { ...incident, level: "critical", criticalConfirmedAt: new Date(now).toISOString() }
+      ? {
+          ...incident,
+          level: "critical",
+          trigger: trigger === "manual" ? "manual" : incident.trigger,
+          criticalConfirmedAt: new Date(now).toISOString(),
+        }
       : incident);
+    const upgraded = incidents.find((incident) => incident.id === existingId);
+    if (trigger === "manual" && evidenceConsent.checked && !upgraded?.evidence) {
+      startIncidentEvidence(existingId);
+    }
     saveIncidents();
     renderIncidents();
     return;
   }
 
-  const incident = createIncident("critical");
+  const incident = createIncident("critical", trigger);
   if (evidenceConsent.checked) startIncidentEvidence(incident.id);
   queueIncidentAnalysis(incident.id);
 }
@@ -468,6 +497,7 @@ function renderIncidentCardSafely(incident: Incident, index: number): string {
           </summary>
           <div class="incident-details">
             <div><span>Gesture</span><strong>${escapeHtml(incident.gesture)}</strong></div>
+            <div><span>Trigger</span><strong>${incident.trigger === "manual" ? "Manual fallback" : "Gesture recognition"}</strong></div>
             <div><span>Assistance</span><strong>${level === "critical" ? "Critical priority" : "Standard"}</strong></div>
             <div><span>Location</span><strong>${escapeHtml(incident.location)}</strong></div>
             <div><span>Dispatch</span><strong>Simulated only</strong></div>
@@ -565,6 +595,35 @@ function handleEvidenceConsentChange(): void {
   } else if (!evidenceConsent.checked) {
     clearAllFrameEvidence("Consent disabled; temporary frames cleared");
   }
+}
+
+function handleCalibrationConsentChange(): void {
+  if (!calibrationConsent.checked) calibrationTrace.clear();
+  updateCalibrationUi();
+}
+
+function clearCalibrationTrace(): void {
+  calibrationTrace.clear();
+  updateCalibrationUi();
+}
+
+function downloadCalibrationTrace(): void {
+  if (calibrationTrace.count() === 0) return;
+  const url = URL.createObjectURL(new Blob([calibrationTrace.toJson()], { type: "application/json" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `silentsos-landmarks-${new Date().toISOString().replaceAll(":", "-")}.json`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function updateCalibrationUi(): void {
+  const count = calibrationTrace.count();
+  calibrationStatus.textContent = calibrationConsent.checked
+    ? `${count} frames · numerical only`
+    : "Off · no images";
+  calibrationDownload.disabled = count === 0;
+  calibrationClear.disabled = count === 0;
 }
 
 function startFrameCapture(): void {

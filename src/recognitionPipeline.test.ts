@@ -71,6 +71,26 @@ describe("GestureRecognitionPipeline", () => {
     expect(flicker.elapsedMs).toBe(100);
   });
 
+  it("does not use a handedness-label flip as hand identity during normal movement", () => {
+    const pipeline = new GestureRecognitionPipeline();
+    pipeline.processResult(result("Open_Palm", 0.8, 0.2, "Left"), 0);
+    const moved = pipeline.processResult(result("Open_Palm", 0.8, 0.5, "Right"), 100);
+
+    expect(moved.handContinuity).toBe("continued");
+    expect(moved.elapsedMs).toBe(100);
+  });
+
+  it("prefers hand-relative world landmarks when MediaPipe provides them", () => {
+    const pipeline = new GestureRecognitionPipeline();
+    const input = landmarkResult("open-palm", "Open_Palm", 0.5);
+    input.worldLandmarks = [makeHandLandmarks("open-palm")];
+    const state = pipeline.processResult(input, 0, 4 / 3);
+
+    expect(state.geometry.pose).toBe("open-palm");
+    expect(state.geometry.source).toBe("world");
+    expect(state.classifierAgreement).toBe("geometry-support");
+  });
+
   it("confirms mirrored left and right observations symmetrically", () => {
     const leftPipeline = new GestureRecognitionPipeline();
     const rightPipeline = new GestureRecognitionPipeline();

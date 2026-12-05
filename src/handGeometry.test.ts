@@ -13,6 +13,17 @@ describe("classifyHandGeometry", () => {
     expect(original.fingers).toEqual(mirrored.fingers);
   });
 
+  it("corrects normalized image coordinates for camera aspect ratio", () => {
+    const aspectRatio = 4 / 3;
+    const normalizedImage = makeHandLandmarks("open-palm").map((point) => ({
+      ...point,
+      x: point.x / aspectRatio,
+    }));
+    const result = classifyHandGeometry(normalizedImage, { imageAspectRatio: aspectRatio });
+    expect(result.pose).toBe("open-palm");
+    expect(result.source).toBe("image");
+  });
+
   it("recognizes thumb-folded and closed-fist geometry", () => {
     expect(classifyHandGeometry(makeHandLandmarks("thumb-folded")).pose).toBe("thumb-folded");
     expect(classifyHandGeometry(makeHandLandmarks("closed-fist")).pose).toBe("closed-fist");

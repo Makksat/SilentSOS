@@ -18,6 +18,7 @@ import {
 export interface RecognitionResultLike {
   gestures: Array<Array<{ categoryName?: string; score?: number }>>;
   landmarks: Array<Array<{ x: number; y: number; z?: number }>>;
+  worldLandmarks?: Array<Array<{ x: number; y: number; z?: number }>>;
   handedness: Array<Array<{ categoryName?: string }>>;
 }
 
@@ -42,13 +43,20 @@ export class GestureRecognitionPipeline {
   private readonly handTracker = new SingleHandTracker();
   private readonly criticalSequenceMachine = new CriticalSequenceMachine();
 
-  processResult(result: RecognitionResultLike, timestampMs: number): ProcessedRecognition {
+  processResult(
+    result: RecognitionResultLike,
+    timestampMs: number,
+    imageAspectRatio = 1,
+  ): ProcessedRecognition {
     const topGesture = result.gestures[0]?.[0];
     const wrist = result.landmarks[0]?.[0];
     const rawHandedness = result.handedness[0]?.[0]?.categoryName ?? null;
     const rawGestureName = topGesture?.categoryName ?? null;
     const rawConfidence = topGesture?.score ?? 0;
-    const geometry = classifyHandGeometry(result.landmarks[0] ?? []);
+    const worldLandmarks = result.worldLandmarks?.[0];
+    const geometry = worldLandmarks?.length === 21
+      ? classifyHandGeometry(worldLandmarks, { source: "world" })
+      : classifyHandGeometry(result.landmarks[0] ?? [], { imageAspectRatio, source: "image" });
 
     let handId: string | null = null;
     let handContinuity: HandContinuity;
@@ -88,8 +96,8 @@ export class GestureRecognitionPipeline {
         classifierAgreement = "contradictory";
       } else if (rawGestureName === "Open_Palm") {
         classifierAgreement = rawConfidence >= 0.7 ? "agree" : "geometry-support";
-        if (geometry.confidence >= 0.88) effectiveConfidence = Math.max(rawConfidence, 0.72);
-      } else if (geometry.confidence >= 0.95) {
+        if (geometry.geometryQuality >= 0.7) effectiveConfidence = Math.max(rawConfidence, 0.72);
+      } else if (geometry.geometryQuality >= 0.7) {
         classifierAgreement = "geometry-support";
         effectiveGestureName = "Open_Palm";
         effectiveConfidence = 0.72;

@@ -118,6 +118,7 @@ describe("legacy incident history migration", () => {
     const current = {
       ...baseIncident("current"),
       level: "standard",
+      trigger: "gesture",
       intelligence: {
         state: "completed",
         model: "qwen3.5:0.8b",

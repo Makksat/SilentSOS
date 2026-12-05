@@ -87,3 +87,13 @@
 - Monitoring, fullscreen, incident-action, and evidence listeners are registered before incident rendering. Optional VLM status discovery runs afterward and remains non-blocking.
 - Regression coverage includes Mission 01/02/03/current schemas, missing/null/incorrectly typed arrays and temporal fields, malformed contextual objects, mixed histories, corrupted JSON, a malformed top-level record, 15 active legacy incidents, and defensive renderer initialization.
 - Verification on 2026-12-05: `npm test` passed 47/47 tests across eight files and `npm run build` passed with TypeScript and Vite 8.4.1. Browser automation was unavailable because no controllable browser was exposed. Physical Firefox startup with the user's 15-record history remains required.
+
+## Mission 05 checkpoint A — recognition recovery
+
+- Recognition now prefers MediaPipe world landmarks for hand-relative joint geometry and corrects normalized image-landmark x coordinates for the actual camera aspect ratio when world landmarks are unavailable.
+- Hand continuity no longer depends on MediaPipe handedness labels. A label flip during ordinary wrist movement does not reset validation; spatially distinct hand replacement and stale observations still reset it.
+- Open-palm, thumb-folded, and closed-fist geometry tolerates one uncertain finger but never a confidently folded finger in an open pose or a confidently extended finger in a closed pose. Geometry quality is diagnostic evidence, not a calibrated probability.
+- Critical transitions tolerate brief uncertain or prematurely closed observations for 700 ms, while still requiring stable ordered open-palm, thumb-folded, and closed-fist stages on the same tracked hand. An ordinary fist cannot start the sequence.
+- An opt-in, memory-bounded calibration recorder captures timestamps, numerical image/world landmarks, raw classifier output, geometry, stages, continuity, and reset reasons. It stores no images and supports explicit JSON download and clearing.
+- A clearly labelled manual high-priority assistance button creates or upgrades an immediate simulated critical incident independently of gesture recognition and VLM inference.
+- Automated verification: 51/51 tests across nine files and the production build pass. No real landmark traces were available yet, so both-hand and critical physical acceptance remain unresolved pending exported calibration traces and the required supervised trials.

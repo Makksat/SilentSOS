@@ -99,7 +99,7 @@ export class CriticalSequenceMachine {
         this.interruptionStartedAt = null;
         this.clearCandidate();
       } else if (observation.pose === "closed-fist") {
-        this.reset("invalid-order");
+        return this.handleInterruption(now, "thumb-stage-not-observed");
       } else {
         return this.handleInterruption(now, "uncertain-pose");
       }
@@ -118,7 +118,7 @@ export class CriticalSequenceMachine {
       this.interruptionStartedAt = null;
       this.clearCandidate();
     } else if (observation.pose === "open-palm") {
-      this.reset("invalid-order");
+      return this.handleInterruption(now, "sequence-reversed");
     } else {
       return this.handleInterruption(now, "uncertain-pose");
     }
