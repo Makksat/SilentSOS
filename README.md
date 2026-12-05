@@ -51,16 +51,17 @@ The local VLM gateway is available with `npm run dev`. `npm run preview` verifie
 ### Physical camera check
 
 1. Open the local URL in Chrome, Edge, or Safari and allow camera access.
-2. Confirm the preview is live and the FPS and latency fields show measured values.
-3. Expand **Runtime diagnostics**. Hold one open palm steady and confirm raw confidence, smoothed confidence, hand continuity, and validated evidence update.
-4. Confirm exactly one simulated incident appears after 5.0 seconds of validated evidence. Brief confidence drops may pause the evidence timer, so wall time can be slightly longer.
-5. Keep holding the gesture and confirm no duplicate appears. Lower the hand for at least 500 ms, then repeat to confirm rearming.
-6. Show a closed fist during a new validation and confirm progress resets with `conflicting-gesture`. Use **Acknowledge**, **Resolve**, and **Stop**; confirm the status updates and camera indicator turns off.
-7. With Ollama running, confirm the incident moves through **Pending**, **Analyzing**, then **Completed**, and displays a real model name, latency, token counts, and one analyzed frame. Repeat with Ollama stopped and confirm the incident still appears immediately with **Unavailable** intelligence.
-8. Optionally enable still-frame evidence before monitoring. After an incident, wait 15 seconds and confirm the gallery is explicitly labeled as still frames—not video—then test frame download and deletion. Confirm disabling consent or stopping monitoring clears temporary frames.
-9. Test both hands while watching **Geometric pose** and **Classifier agreement**. Confirm an unrelated two-finger gesture and ordinary closed fist do not advance standard validation.
-10. For experimental critical assistance, hold an open palm until **Open palm registered**, fold the thumb naturally across the palm while keeping four fingers extended until **Thumb folded**, then close the fingers within ten seconds. Each stage needs roughly 250 ms of stable evidence; uncertainty up to 700 ms is tolerated. Confirm a red critical incident is created. If a recent standard incident already exists, confirm it is upgraded instead of duplicated.
-11. With evidence consent enabled, wait for post-event collection and confirm temporal analysis shows actual sampled-frame count, timestamps-derived ordering, model latency, and tokens.
+2. Confirm the preview appears before local recognition finishes loading, then verify the FPS and latency fields show measured values.
+3. Select **Fullscreen** and confirm the uncropped preview, Start/Stop, fullscreen, and evidence-consent controls remain accessible; exit fullscreen with the same control or `Esc`.
+4. Expand **Runtime diagnostics**. Hold one open palm steady and confirm raw confidence, smoothed confidence, hand continuity, and validated evidence update.
+5. Confirm exactly one simulated incident appears after 5.0 seconds of validated evidence. Brief confidence drops may pause the evidence timer, so wall time can be slightly longer.
+6. Keep holding the gesture and confirm no duplicate appears. Lower the hand for at least 500 ms, then repeat to confirm rearming.
+7. Show a closed fist during a new validation and confirm progress resets with `conflicting-gesture`. Use **Acknowledge**, **Resolve**, and **Stop**; confirm the status updates and camera indicator turns off.
+8. With Ollama running, confirm the incident moves through **Pending**, **Analyzing**, then **Completed**, and displays a real model name, latency, token counts, and one analyzed frame. Repeat with Ollama stopped and confirm the incident still appears immediately with **Unavailable** intelligence.
+9. Optionally enable still-frame evidence before monitoring. After an incident, wait 15 seconds and confirm the gallery is explicitly labeled as still frames—not video—then test frame download and deletion. Confirm disabling consent or stopping monitoring clears temporary frames.
+10. Test both hands while watching **Geometric pose** and **Classifier agreement**. Confirm an unrelated two-finger gesture and ordinary closed fist do not advance standard validation.
+11. For experimental critical assistance, hold an open palm until **Open palm registered**, fold the thumb naturally across the palm while keeping four fingers extended until **Thumb folded**, then close the fingers within ten seconds. Each stage needs roughly 250 ms of stable evidence; uncertainty up to 700 ms is tolerated. Confirm a red critical incident is created. If a recent standard incident already exists, confirm it is upgraded instead of duplicated.
+12. With evidence consent enabled, wait for post-event collection and confirm temporal analysis shows actual sampled-frame count, timestamps-derived ordering, model latency, and tokens.
 
 This procedure requires a person and physical webcam. Automated tests do not claim to validate camera hardware or measured inference performance.
 

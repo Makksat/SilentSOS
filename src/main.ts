@@ -70,9 +70,11 @@ const requireElement = <T extends HTMLElement>(id: string): T => {
 };
 
 const video = requireElement<HTMLVideoElement>("camera");
+const cameraPanel = requireElement<HTMLElement>("camera-panel");
 const videoPlaceholder = requireElement("video-placeholder");
 const startButton = requireElement<HTMLButtonElement>("start-button");
 const stopButton = requireElement<HTMLButtonElement>("stop-button");
+const fullscreenButton = requireElement<HTMLButtonElement>("fullscreen-button");
 const cameraBadge = requireElement("camera-badge");
 const systemPill = requireElement("system-pill");
 const systemLabel = requireElement("system-label");
@@ -104,6 +106,7 @@ const diagnosticGeometry = requireElement("diagnostic-geometry");
 const diagnosticAgreement = requireElement("diagnostic-agreement");
 const criticalStage = requireElement("critical-stage");
 const activeIndicator = requireElement("active-indicator");
+const sidebarActiveStatus = requireElement("sidebar-active-status");
 const diagnosticFingers = requireElement("diagnostic-fingers");
 const diagnosticThumb = requireElement("diagnostic-thumb");
 const diagnosticSequencePrevious = requireElement("diagnostic-sequence-previous");
@@ -134,8 +137,16 @@ void refreshIntelligenceStatus();
 
 startButton.addEventListener("click", () => void startMonitoring());
 stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"));
+fullscreenButton.addEventListener("click", () => void toggleCameraFullscreen());
 incidentList.addEventListener("click", handleIncidentAction);
 evidenceConsent.addEventListener("change", handleEvidenceConsentChange);
+document.addEventListener("fullscreenchange", updateFullscreenUi);
+
+if (typeof cameraPanel.requestFullscreen !== "function") {
+  fullscreenButton.disabled = true;
+  fullscreenButton.title = "Fullscreen is unavailable in this browser";
+  fullscreenButton.setAttribute("aria-label", fullscreenButton.title);
+}
 
 async function loadRecognizer(): Promise<GestureRecognizer> {
   if (recognizer) return recognizer;
@@ -461,16 +472,16 @@ function renderIncidents(): void {
     return;
   }
 
-  incidentList.innerHTML = incidents.map((incident) => {
+  incidentList.innerHTML = incidents.map((incident, index) => {
     const date = new Date(incident.timestamp);
     const safeStatus = escapeHtml(incident.status);
     const level = incident.level ?? "standard";
     return `
-      <article class="incident-card ${safeStatus} ${level}">
-        <div class="incident-topline">
+      <details class="incident-card ${safeStatus} ${level}" ${index === 0 ? "open" : ""}>
+        <summary class="incident-topline">
           <span class="incident-status">${level === "critical" ? "Critical" : "Standard"} · ${formatStatus(incident.status)}</span>
           <time datetime="${escapeHtml(incident.timestamp)}">${escapeHtml(date.toLocaleString())}</time>
-        </div>
+        </summary>
         <div class="incident-details">
           <div><span>Gesture</span><strong>${escapeHtml(incident.gesture)}</strong></div>
           <div><span>Assistance</span><strong>${level === "critical" ? "Critical priority" : "Standard"}</strong></div>
@@ -485,7 +496,7 @@ function renderIncidents(): void {
           <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
           <button type="button" data-action="resolve" data-incident-id="${escapeHtml(incident.id)}" ${incident.status === "resolved" ? "disabled" : ""}>Resolve</button>
         </div>
-      </article>`;
+      </details>`;
   }).join("");
 }
 
@@ -497,6 +508,33 @@ function updateActiveIncidentIndicator(): void {
     ? `${criticalCount} critical · ${active.length} active`
     : `${active.length} active incident${active.length === 1 ? "" : "s"}`;
   activeIndicator.className = `active-indicator${criticalCount > 0 ? " critical" : ""}`;
+  sidebarActiveStatus.textContent = criticalCount > 0
+    ? `${criticalCount} critical · ${active.length} active`
+    : active.length > 0
+      ? `${active.length} standard`
+      : "None";
+  sidebarActiveStatus.className = criticalCount > 0 ? "critical" : "";
+}
+
+async function toggleCameraFullscreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement === cameraPanel) {
+      await document.exitFullscreen();
+    } else {
+      await cameraPanel.requestFullscreen();
+    }
+  } catch (error) {
+    showError(`Fullscreen unavailable: ${error instanceof Error ? error.message : "unknown error"}`);
+  }
+}
+
+function updateFullscreenUi(): void {
+  const isFullscreen = document.fullscreenElement === cameraPanel;
+  const label = isFullscreen ? "Exit fullscreen camera mode" : "Enter fullscreen camera mode";
+  fullscreenButton.title = label;
+  fullscreenButton.setAttribute("aria-label", label);
+  const text = fullscreenButton.querySelector<HTMLElement>(".button-label");
+  if (text) text.textContent = isFullscreen ? "Exit fullscreen" : "Fullscreen";
 }
 
 function renderIncidentEvidence(incident: Incident): string {

@@ -34,7 +34,7 @@
       </section>
 
       <div class="dashboard-grid">
-        <section class="panel camera-panel" aria-labelledby="camera-heading">
+        <section class="panel camera-panel" id="camera-panel" aria-labelledby="camera-heading">
           <div class="panel-heading">
             <div>
               <p class="eyebrow">Live sensor</p>
@@ -54,13 +54,14 @@
           </div>
 
           <div class="controls">
-            <button class="button primary" id="start-button" type="button">Start monitoring</button>
-            <button class="button secondary" id="stop-button" type="button" disabled>Stop</button>
+            <button class="button primary" id="start-button" type="button" title="Start camera monitoring" aria-label="Start camera monitoring"><span aria-hidden="true">▶</span><span class="button-label">Start</span></button>
+            <button class="button secondary" id="stop-button" type="button" title="Stop camera monitoring" aria-label="Stop camera monitoring" disabled><span aria-hidden="true">■</span><span class="button-label">Stop</span></button>
+            <button class="button secondary" id="fullscreen-button" type="button" title="Enter fullscreen camera mode" aria-label="Enter fullscreen camera mode"><span aria-hidden="true">⛶</span><span class="button-label">Fullscreen</span></button>
+            <label class="evidence-consent" title="Keep bounded timestamped still-frame evidence in memory">
+              <input id="evidence-consent" type="checkbox" />
+              <span>Evidence <small>Memory only · no audio</small></span>
+            </label>
           </div>
-          <label class="evidence-consent">
-            <input id="evidence-consent" type="checkbox" />
-            <span>Preserve bounded incident still frames <small>Optional · memory only · no audio</small></span>
-          </label>
           <p class="error-message" id="error-message" role="alert" hidden></p>
         </section>
 
@@ -84,6 +85,10 @@
           <div class="sequence-strip">
             <span>Critical sequence stage</span>
             <strong id="critical-stage">Idle</strong>
+          </div>
+          <div class="sidebar-status">
+            <span>Active assistance</span>
+            <strong id="sidebar-active-status">None</strong>
           </div>
 
           <div class="validation-block">
@@ -114,6 +119,10 @@
               <span>Runtime</span>
               <strong>CPU · local</strong>
             </div>
+            <div class="metric-card vlm-card">
+              <span>Local VLM</span>
+              <strong id="diagnostic-vlm">Checking…</strong>
+            </div>
           </div>
 
           <details class="diagnostics">
@@ -134,7 +143,6 @@
               <div><dt>Sequence time remaining</dt><dd id="diagnostic-sequence-timeout">10.0 s</dd></div>
               <div><dt>Sequence reset</dt><dd id="diagnostic-sequence-reset">none</dd></div>
               <div><dt>Performance</dt><dd id="diagnostic-performance">—</dd></div>
-              <div><dt>Local VLM</dt><dd id="diagnostic-vlm">Checking…</dd></div>
               <div><dt>VLM calls</dt><dd id="diagnostic-vlm-calls">0</dd></div>
               <div><dt>Analyzed frames</dt><dd id="diagnostic-analyzed-frames">0</dd></div>
               <div><dt>Frame buffer</dt><dd id="diagnostic-buffer">Disabled</dd></div>
@@ -155,8 +163,8 @@
       </div>
 
       <footer>
-        <span>Frames stay on this device and are never recorded.</span>
-        <span>SilentSOS MVP · Station 01</span>
+        <span>Frames stay local. Optional still evidence is consent-based and memory-only.</span>
+        <span>SilentSOS v1.0 · Station 01</span>
       </footer>
     </main>
     <script type="module" src="/src/main.ts"></script>

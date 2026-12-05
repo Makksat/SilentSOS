@@ -67,3 +67,13 @@
 - Final strict-schema test with `qwen3.5:0.8b`: the initial 240-token response was malformed/truncated; one bounded 420-token correction attempt returned JSON that failed semantic validation. The app correctly reports analysis failure.
 - Controlled comparison with installed `qwen3-vl:2b-instruct`: 168,639 ms wall time, 3,251 prompt tokens, 420 output tokens, and invalid truncated JSON on the same three identical 384×233 landscape frames. It was not selected. `qwen3.5:0.8b` remains the default based on the earlier validated 11.840-second temporal result and substantially lower resource cost.
 - Genuine rolling incident video was not committed: a single seekable pre/post clip requires verified browser MediaRecorder segment/remux behavior, and no camera-capable automated browser surface was available. The physically verified, consent-based bounded still-frame fallback remains the release evidence format.
+
+## Video-first dashboard follow-up
+
+- Camera startup regression corrected in checkpoint `02dd8c2`: webcam permission and preview now start before the local MediaPipe model loads. A model startup failure stops all acquired tracks and returns the controls to a safe stopped state.
+- The desktop monitoring area now uses an approximately 80/20 video/sidebar split with small outer spacing. The preview scales against viewport height and uses `object-fit: contain` to preserve the camera image without cropping.
+- Recognition status, five-second progress, critical stage, active assistance, FPS, latency, runtime, and local VLM availability are in the compact sidebar; detailed diagnostics remain collapsed.
+- Camera controls are compact and include accessible labels/tooltips, consent state, and camera-panel fullscreen. The fullscreen panel retains monitoring, evidence, and exit controls.
+- The incident center remains below monitoring. The newest report is expanded and prior reports are collapsed while all acknowledge, resolve, evidence, and contextual-report controls remain available.
+- Static DOM audit found 47 unique IDs, 44 required runtime bindings, no duplicate IDs, and no missing bindings. Automated browser visual/fullscreen verification was unavailable because this environment exposed no controllable browser; physical responsive/fullscreen acceptance remains required.
+- Post-change verification on 2026-12-05: `npm test` passed 37/37 tests across seven files, `npm run build` passed with TypeScript and Vite 8.4.1, and a temporary local Vite server returned HTTP 200 for the dashboard.
