@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="SilentSOS local contactless assistance prototype"
+    />
+    <title>SilentSOS · Local assistance console</title>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true"><span></span></div>
+          <div>
+            <p class="eyebrow">Contactless assistance</p>
+            <h1>Silent<span>SOS</span></h1>
+          </div>
+        </div>
+        <div class="system-pill" id="system-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="system-label">System ready</span>
+        </div>
+      </header>
+
+      <section class="notice" aria-label="Safety notice">
+        <strong>Supervised prototype</strong>
+        <span>Dispatch is simulated. No emergency service is contacted.</span>
+      </section>
+
+      <div class="dashboard-grid">
+        <section class="panel camera-panel" aria-labelledby="camera-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Live sensor</p>
+              <h2 id="camera-heading">Camera preview</h2>
+            </div>
+            <span class="badge" id="camera-badge">Offline</span>
+          </div>
+
+          <div class="video-stage">
+            <video id="camera" autoplay muted playsinline aria-label="Live webcam preview"></video>
+            <div class="video-placeholder" id="video-placeholder">
+              <div class="palm-icon" aria-hidden="true">✋</div>
+              <p>Camera is off</p>
+              <span>Start monitoring to enable local gesture detection</span>
+            </div>
+            <div class="privacy-chip">Local processing only</div>
+          </div>
+
+          <div class="controls">
+            <button class="button primary" id="start-button" type="button">Start monitoring</button>
+            <button class="button secondary" id="stop-button" type="button" disabled>Stop</button>
+          </div>
+          <p class="error-message" id="error-message" role="alert" hidden></p>
+        </section>
+
+        <section class="panel recognition-panel" aria-labelledby="recognition-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Recognition</p>
+              <h2 id="recognition-heading">Gesture validation</h2>
+            </div>
+            <span class="badge neutral" id="recognition-badge">Waiting</span>
+          </div>
+
+          <div class="gesture-readout">
+            <div class="gesture-symbol" id="gesture-symbol" aria-hidden="true">—</div>
+            <div>
+              <p class="metric-label">Detected gesture</p>
+              <p class="gesture-name" id="gesture-name">No detection</p>
+              <p class="confidence" id="confidence">Confidence —</p>
+            </div>
+          </div>
+
+          <div class="validation-block">
+            <div class="validation-labels">
+              <span>Hold to confirm</span>
+              <strong id="elapsed-label">0.0 / 5.0 s</strong>
+            </div>
+            <div class="progress-track" role="progressbar" aria-label="Gesture confirmation progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" id="progress-track">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <p id="validation-help">Show an open palm to begin validation.</p>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <span>Inference FPS</span>
+              <strong id="fps-metric">—</strong>
+            </div>
+            <div class="metric-card">
+              <span>Latency</span>
+              <strong id="latency-metric">—</strong>
+            </div>
+            <div class="metric-card">
+              <span>Threshold</span>
+              <strong>80%</strong>
+            </div>
+            <div class="metric-card">
+              <span>Runtime</span>
+              <strong>CPU · local</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel incident-panel" aria-labelledby="incident-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Response workflow</p>
+              <h2 id="incident-heading">Incident center</h2>
+            </div>
+            <span class="badge simulated">Simulated dispatch</span>
+          </div>
+          <div id="incident-list" class="incident-list" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <footer>
+        <span>Frames stay on this device and are never recorded.</span>
+        <span>SilentSOS MVP · Station 01</span>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

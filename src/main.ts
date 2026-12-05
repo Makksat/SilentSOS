@@ -1,0 +1,449 @@
+import {
+  FilesetResolver,
+  GestureRecognizer,
+  type GestureRecognizerResult,
+} from "@mediapipe/tasks-vision";
+import "./style.css";
+import { GestureValidationMachine, type ValidationSnapshot } from "./gestureStateMachine";
+import { SingleHandTracker } from "./handTracker";
+
+const INFERENCE_INTERVAL_MS = 100;
+const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
+const LOCATION_LABEL = "Demo Zone · Station 01";
+
+type IncidentStatus = "new" | "acknowledged" | "resolved";
+
+interface Incident {
+  id: string;
+  timestamp: string;
+  gesture: "Open Palm";
+  location: string;
+  status: IncidentStatus;
+  dispatch: "simulated";
+}
+
+const requireElement = <T extends HTMLElement>(id: string): T => {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing required element: ${id}`);
+  return element as T;
+};
+
+const video = requireElement<HTMLVideoElement>("camera");
+const videoPlaceholder = requireElement("video-placeholder");
+const startButton = requireElement<HTMLButtonElement>("start-button");
+const stopButton = requireElement<HTMLButtonElement>("stop-button");
+const cameraBadge = requireElement("camera-badge");
+const systemPill = requireElement("system-pill");
+const systemLabel = requireElement("system-label");
+const recognitionBadge = requireElement("recognition-badge");
+const gestureSymbol = requireElement("gesture-symbol");
+const gestureName = requireElement("gesture-name");
+const confidenceLabel = requireElement("confidence");
+const elapsedLabel = requireElement("elapsed-label");
+const progressTrack = requireElement("progress-track");
+const progressFill = requireElement("progress-fill");
+const validationHelp = requireElement("validation-help");
+const fpsMetric = requireElement("fps-metric");
+const latencyMetric = requireElement("latency-metric");
+const errorMessage = requireElement("error-message");
+const incidentList = requireElement("incident-list");
+
+const validationMachine = new GestureValidationMachine();
+const handTracker = new SingleHandTracker();
+let recognizer: GestureRecognizer | null = null;
+let recognizerPromise: Promise<GestureRecognizer> | null = null;
+let stream: MediaStream | null = null;
+let animationFrameId: number | null = null;
+let monitoringGeneration = 0;
+let isMonitoring = false;
+let inferenceInProgress = false;
+let lastInferenceStartedAt = -Infinity;
+let lastInferenceCompletedAt: number | null = null;
+let smoothedFps: number | null = null;
+let incidents = loadIncidents();
+
+renderIncidents();
+
+startButton.addEventListener("click", () => void startMonitoring());
+stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"));
+incidentList.addEventListener("click", handleIncidentAction);
+
+async function loadRecognizer(): Promise<GestureRecognizer> {
+  if (recognizer) return recognizer;
+  if (!recognizerPromise) {
+    recognizerPromise = (async () => {
+      const vision = await FilesetResolver.forVisionTasks("/wasm");
+      return GestureRecognizer.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "/models/gesture_recognizer.task",
+          delegate: "CPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+    })().then((loaded) => {
+      recognizer = loaded;
+      return loaded;
+    }).catch((error: unknown) => {
+      recognizerPromise = null;
+      throw error;
+    });
+  }
+  return recognizerPromise;
+}
+
+async function startMonitoring(): Promise<void> {
+  if (isMonitoring) return;
+  clearError();
+  setLoadingState();
+  const generation = ++monitoringGeneration;
+
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("This browser does not support webcam access.");
+    }
+
+    const loadedRecognizer = await loadRecognizer();
+    if (generation !== monitoringGeneration) return;
+
+    const cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 30, max: 30 },
+      },
+    });
+
+    if (generation !== monitoringGeneration) {
+      cameraStream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+
+    recognizer = loadedRecognizer;
+    stream = cameraStream;
+    stream.getVideoTracks().forEach((track) => {
+      track.addEventListener("ended", handleCameraEnded, { once: true });
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    isMonitoring = true;
+    validationMachine.reset();
+    handTracker.reset();
+    resetMetrics();
+    updateRunningUi();
+    animationFrameId = requestAnimationFrame(inferenceLoop);
+  } catch (error) {
+    if (generation !== monitoringGeneration) return;
+    stopMediaTracks();
+    const message = describeStartupError(error);
+    showError(message);
+    updateStoppedUi("Unable to start");
+  }
+}
+
+function inferenceLoop(timestampMs: number): void {
+  if (!isMonitoring) return;
+  animationFrameId = requestAnimationFrame(inferenceLoop);
+
+  if (
+    inferenceInProgress ||
+    timestampMs - lastInferenceStartedAt < INFERENCE_INTERVAL_MS ||
+    video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+    !recognizer
+  ) {
+    return;
+  }
+
+  inferenceInProgress = true;
+  lastInferenceStartedAt = timestampMs;
+  const inferenceStartedAt = performance.now();
+  try {
+    const result = recognizer.recognizeForVideo(video, timestampMs);
+    const completedAt = performance.now();
+    updatePerformanceMetrics(completedAt, completedAt - inferenceStartedAt);
+    processRecognition(result, timestampMs);
+  } catch (error) {
+    showError(`Inference stopped: ${error instanceof Error ? error.message : "unknown error"}`);
+    stopMonitoring("Inference error");
+  } finally {
+    inferenceInProgress = false;
+  }
+}
+
+function processRecognition(result: GestureRecognizerResult, timestampMs: number): void {
+  const topGesture = result.gestures[0]?.[0];
+  const wrist = result.landmarks[0]?.[0];
+  const handedness = result.handedness[0]?.[0]?.categoryName ?? "Unknown";
+  let handId: string | null = null;
+
+  if (wrist) {
+    handId = handTracker.identify(timestampMs, handedness, { x: wrist.x, y: wrist.y });
+  } else {
+    handTracker.markMissing(timestampMs);
+  }
+
+  const categoryName = topGesture?.categoryName ?? null;
+  const confidence = topGesture?.score ?? 0;
+  const snapshot = validationMachine.process({
+    timestampMs,
+    gestureName: categoryName,
+    confidence,
+    handId,
+  });
+
+  updateRecognitionUi(categoryName, confidence, snapshot);
+  if (snapshot.confirmedNow) createIncident();
+}
+
+function updateRecognitionUi(
+  categoryName: string | null,
+  confidence: number,
+  snapshot: ValidationSnapshot,
+): void {
+  const readableGesture = categoryName ? categoryName.replaceAll("_", " ") : "No detection";
+  const openPalm = categoryName === "Open_Palm";
+  gestureName.textContent = readableGesture;
+  gestureSymbol.textContent = openPalm ? "✋" : "—";
+  confidenceLabel.textContent = categoryName ? `Confidence ${Math.round(confidence * 100)}%` : "Confidence —";
+  elapsedLabel.textContent = `${(snapshot.elapsedMs / 1_000).toFixed(1)} / 5.0 s`;
+  progressFill.style.width = `${snapshot.progress * 100}%`;
+  progressTrack.setAttribute("aria-valuenow", (snapshot.elapsedMs / 1_000).toFixed(1));
+
+  recognitionBadge.className = "badge";
+  if (snapshot.phase === "validating") {
+    recognitionBadge.textContent = "Validating";
+    validationHelp.textContent = "Keep the same open palm visible and steady.";
+  } else if (snapshot.phase === "awaiting-release") {
+    recognitionBadge.textContent = "Confirmed";
+    recognitionBadge.classList.add("confirmed");
+    validationHelp.textContent = "Incident created. Lower your hand to rearm.";
+  } else {
+    recognitionBadge.textContent = "Scanning";
+    recognitionBadge.classList.add("neutral");
+    validationHelp.textContent = openPalm && confidence < 0.8
+      ? "Open palm detected below the 80% threshold."
+      : "Show an open palm to begin validation.";
+  }
+}
+
+function createIncident(): void {
+  const incident: Incident = {
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString(),
+    gesture: "Open Palm",
+    location: LOCATION_LABEL,
+    status: "new",
+    dispatch: "simulated",
+  };
+  incidents = [incident, ...incidents].slice(0, 20);
+  saveIncidents();
+  renderIncidents();
+}
+
+function handleIncidentAction(event: Event): void {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-incident-id]");
+  if (!button) return;
+  const id = button.dataset.incidentId;
+  const action = button.dataset.action;
+  incidents = incidents.map((incident) => {
+    if (incident.id !== id) return incident;
+    if (action === "acknowledge" && incident.status === "new") {
+      return { ...incident, status: "acknowledged" };
+    }
+    if (action === "resolve" && incident.status !== "resolved") {
+      return { ...incident, status: "resolved" };
+    }
+    return incident;
+  });
+  saveIncidents();
+  renderIncidents();
+}
+
+function renderIncidents(): void {
+  if (incidents.length === 0) {
+    incidentList.innerHTML = `
+      <div class="empty-state">
+        <div aria-hidden="true">✓</div>
+        <strong>No active incidents</strong>
+        <span>Confirmed assistance gestures will appear here.</span>
+      </div>`;
+    return;
+  }
+
+  incidentList.innerHTML = incidents.map((incident) => {
+    const date = new Date(incident.timestamp);
+    const safeStatus = escapeHtml(incident.status);
+    return `
+      <article class="incident-card ${safeStatus}">
+        <div class="incident-topline">
+          <span class="incident-status">${formatStatus(incident.status)}</span>
+          <time datetime="${escapeHtml(incident.timestamp)}">${escapeHtml(date.toLocaleString())}</time>
+        </div>
+        <div class="incident-details">
+          <div><span>Gesture</span><strong>${escapeHtml(incident.gesture)}</strong></div>
+          <div><span>Location</span><strong>${escapeHtml(incident.location)}</strong></div>
+          <div><span>Dispatch</span><strong>Simulated only</strong></div>
+        </div>
+        <div class="incident-actions">
+          <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
+          <button type="button" data-action="resolve" data-incident-id="${escapeHtml(incident.id)}" ${incident.status === "resolved" ? "disabled" : ""}>Resolve</button>
+        </div>
+      </article>`;
+  }).join("");
+}
+
+function stopMonitoring(label: string): void {
+  ++monitoringGeneration;
+  isMonitoring = false;
+  if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+  animationFrameId = null;
+  stopMediaTracks();
+  video.srcObject = null;
+  validationMachine.reset();
+  handTracker.reset();
+  updateStoppedUi(label);
+  resetRecognitionUi();
+}
+
+function stopMediaTracks(): void {
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+}
+
+function handleCameraEnded(): void {
+  if (!isMonitoring) return;
+  showError("Camera disconnected. Reconnect it and start monitoring again.");
+  stopMonitoring("Camera disconnected");
+}
+
+function setLoadingState(): void {
+  startButton.disabled = true;
+  stopButton.disabled = false;
+  cameraBadge.textContent = "Starting…";
+  systemLabel.textContent = "Loading local model";
+  systemPill.className = "system-pill loading";
+}
+
+function updateRunningUi(): void {
+  startButton.disabled = true;
+  stopButton.disabled = false;
+  cameraBadge.textContent = "Live";
+  cameraBadge.className = "badge live";
+  videoPlaceholder.hidden = true;
+  systemLabel.textContent = "Monitoring locally";
+  systemPill.className = "system-pill active";
+  recognitionBadge.textContent = "Scanning";
+  recognitionBadge.className = "badge neutral";
+}
+
+function updateStoppedUi(label: string): void {
+  startButton.disabled = false;
+  stopButton.disabled = true;
+  cameraBadge.textContent = "Offline";
+  cameraBadge.className = "badge";
+  videoPlaceholder.hidden = false;
+  systemLabel.textContent = label;
+  systemPill.className = "system-pill";
+}
+
+function resetRecognitionUi(): void {
+  gestureSymbol.textContent = "—";
+  gestureName.textContent = "No detection";
+  confidenceLabel.textContent = "Confidence —";
+  elapsedLabel.textContent = "0.0 / 5.0 s";
+  progressFill.style.width = "0%";
+  progressTrack.setAttribute("aria-valuenow", "0");
+  validationHelp.textContent = "Show an open palm to begin validation.";
+  recognitionBadge.textContent = "Waiting";
+  recognitionBadge.className = "badge neutral";
+}
+
+function updatePerformanceMetrics(completedAt: number, latencyMs: number): void {
+  if (lastInferenceCompletedAt !== null) {
+    const instantaneousFps = 1_000 / (completedAt - lastInferenceCompletedAt);
+    smoothedFps = smoothedFps === null ? instantaneousFps : smoothedFps * 0.8 + instantaneousFps * 0.2;
+  }
+  lastInferenceCompletedAt = completedAt;
+  fpsMetric.textContent = smoothedFps === null ? "Measuring" : smoothedFps.toFixed(1);
+  latencyMetric.textContent = `${latencyMs.toFixed(1)} ms`;
+}
+
+function resetMetrics(): void {
+  inferenceInProgress = false;
+  lastInferenceStartedAt = -Infinity;
+  lastInferenceCompletedAt = null;
+  smoothedFps = null;
+  fpsMetric.textContent = "Measuring";
+  latencyMetric.textContent = "Measuring";
+}
+
+function loadIncidents(): Incident[] {
+  try {
+    const raw = localStorage.getItem(INCIDENT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isIncident).slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
+function isIncident(value: unknown): value is Incident {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<Incident>;
+  return typeof candidate.id === "string" &&
+    typeof candidate.timestamp === "string" &&
+    candidate.gesture === "Open Palm" &&
+    typeof candidate.location === "string" &&
+    ["new", "acknowledged", "resolved"].includes(candidate.status ?? "") &&
+    candidate.dispatch === "simulated";
+}
+
+function saveIncidents(): void {
+  try {
+    localStorage.setItem(INCIDENT_STORAGE_KEY, JSON.stringify(incidents));
+  } catch {
+    showError("Incident history could not be saved in this browser.");
+  }
+}
+
+function showError(message: string): void {
+  errorMessage.textContent = message;
+  errorMessage.hidden = false;
+}
+
+function clearError(): void {
+  errorMessage.textContent = "";
+  errorMessage.hidden = true;
+}
+
+function describeStartupError(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === "NotAllowedError") return "Camera permission was denied. Allow access in browser settings and try again.";
+    if (error.name === "NotFoundError") return "No camera was found. Connect a webcam and try again.";
+    if (error.name === "NotReadableError") return "The camera is unavailable or already in use by another application.";
+  }
+  const detail = error instanceof Error ? error.message : "unknown error";
+  if (/model|fetch|wasm/i.test(detail)) return `Local model failed to load. Check the bundled model and WASM assets. (${detail})`;
+  return `Monitoring could not start. ${detail}`;
+}
+
+function formatStatus(status: IncidentStatus): string {
+  if (status === "new") return "New assistance request";
+  if (status === "acknowledged") return "Acknowledged";
+  return "Resolved";
+}
+
+function escapeHtml(value: string): string {
+  const element = document.createElement("span");
+  element.textContent = value;
+  return element.innerHTML;
+}
+
+window.addEventListener("beforeunload", stopMediaTracks);
