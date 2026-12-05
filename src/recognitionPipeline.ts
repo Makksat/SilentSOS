@@ -6,10 +6,18 @@ import {
   SingleHandTracker,
   type HandContinuity,
 } from "./handTracker";
+import {
+  classifyHandGeometry,
+  type HandGeometryResult,
+} from "./handGeometry";
+import {
+  CriticalSequenceMachine,
+  type CriticalSequenceStage,
+} from "./criticalSequence";
 
 export interface RecognitionResultLike {
   gestures: Array<Array<{ categoryName?: string; score?: number }>>;
-  landmarks: Array<Array<{ x: number; y: number }>>;
+  landmarks: Array<Array<{ x: number; y: number; z?: number }>>;
   handedness: Array<Array<{ categoryName?: string }>>;
 }
 
@@ -19,11 +27,16 @@ export interface ProcessedRecognition extends ValidationSnapshot {
   rawHandedness: string | null;
   handId: string | null;
   handContinuity: HandContinuity;
+  geometry: HandGeometryResult;
+  classifierAgreement: "unavailable" | "agree" | "geometry-support" | "contradictory" | "classifier-only";
+  criticalStage: CriticalSequenceStage;
+  criticalConfirmedNow: boolean;
 }
 
 export class GestureRecognitionPipeline {
   private readonly validationMachine = new GestureValidationMachine();
   private readonly handTracker = new SingleHandTracker();
+  private readonly criticalSequenceMachine = new CriticalSequenceMachine();
 
   processResult(result: RecognitionResultLike, timestampMs: number): ProcessedRecognition {
     const topGesture = result.gestures[0]?.[0];
@@ -31,6 +44,7 @@ export class GestureRecognitionPipeline {
     const rawHandedness = result.handedness[0]?.[0]?.categoryName ?? null;
     const rawGestureName = topGesture?.categoryName ?? null;
     const rawConfidence = topGesture?.score ?? 0;
+    const geometry = classifyHandGeometry(result.landmarks[0] ?? []);
 
     let handId: string | null = null;
     let handContinuity: HandContinuity;
@@ -42,10 +56,54 @@ export class GestureRecognitionPipeline {
       handContinuity = this.handTracker.markMissing(timestampMs);
     }
 
+    const classifierIsConflicting =
+      rawGestureName !== null &&
+      rawGestureName !== "None" &&
+      rawGestureName !== "Open_Palm" &&
+      rawConfidence >= 0.7;
+    let criticalPose = geometry.pose;
+    if (
+      (geometry.pose === "open-palm" && classifierIsConflicting) ||
+      (geometry.pose === "thumb-folded" && rawGestureName === "Closed_Fist" && rawConfidence >= 0.7) ||
+      (geometry.pose === "closed-fist" && !(rawGestureName === "Closed_Fist" && rawConfidence >= 0.5))
+    ) {
+      criticalPose = "uncertain";
+    }
+    const critical = this.criticalSequenceMachine.process({
+      timestampMs,
+      handId,
+      pose: criticalPose,
+    });
+    let classifierAgreement: ProcessedRecognition["classifierAgreement"] = geometry.available
+      ? "classifier-only"
+      : "unavailable";
+    let effectiveGestureName = rawGestureName;
+    let effectiveConfidence = rawConfidence;
+
+    if (geometry.pose === "open-palm") {
+      if (classifierIsConflicting) {
+        classifierAgreement = "contradictory";
+      } else if (rawGestureName === "Open_Palm") {
+        classifierAgreement = rawConfidence >= 0.7 ? "agree" : "geometry-support";
+        if (geometry.confidence >= 0.88) effectiveConfidence = Math.max(rawConfidence, 0.72);
+      } else if (geometry.confidence >= 0.95) {
+        classifierAgreement = "geometry-support";
+        effectiveGestureName = "Open_Palm";
+        effectiveConfidence = 0.72;
+      }
+    } else if (geometry.available && rawGestureName === "Open_Palm") {
+      classifierAgreement = "contradictory";
+    }
+
+    if (critical.overridesStandard) {
+      effectiveGestureName = "Critical_Sequence";
+      effectiveConfidence = 1;
+    }
+
     const snapshot = this.validationMachine.process({
       timestampMs,
-      gestureName: rawGestureName,
-      confidence: rawConfidence,
+      gestureName: effectiveGestureName,
+      confidence: effectiveConfidence,
       handId,
     });
 
@@ -56,11 +114,16 @@ export class GestureRecognitionPipeline {
       rawHandedness,
       handId,
       handContinuity,
+      geometry,
+      classifierAgreement,
+      criticalStage: critical.stage,
+      criticalConfirmedNow: critical.confirmedNow,
     };
   }
 
   reset(): void {
     this.validationMachine.reset();
     this.handTracker.reset();
+    this.criticalSequenceMachine.reset();
   }
 }

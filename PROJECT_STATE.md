@@ -40,3 +40,10 @@
 - Gate C — complete in automated coverage: inference uses the unmirrored video; only the CSS preview is mirrored. There is no left/right-specific threshold or state-machine branch. Mirrored left/right observations accumulate identically and each confirm once at five seconds. Wrist geometry tolerates close-range handedness-label flicker while a spatially distinct opposite hand resets validation. Raw handedness is now visible in diagnostics. The reported slower physical left-hand recognition appears model/pose-confidence related; no evidence justified globally lowering thresholds or adding a landmark fallback.
 - Gate D — playable video not implemented because browser playback could not be verified reliably. A clearly labeled, disabled-by-default timestamped still-frame fallback is implemented instead: 1 FPS, up to 20 seconds pre-event plus 15 seconds post-event, memory-only, no audio, maximum three retained incidents, ten-minute cleanup, explicit per-frame download and deletion, and cleanup on consent withdrawal, stop, or reload. Automated buffer tests pass; physical browser verification remains required.
 - Gate E — deferred. The working single-frame VLM path remains bounded and stable; no claim of temporal understanding is made.
+
+## Mission 03 gates
+
+- Gate A — complete in automated regression: the existing five-second standard assistance path remains operational.
+- Gate B — complete in automated coverage, physical verification pending: a landmark supplementary classifier uses 3D joint angles and palm-normalized distances for four finger states and thumb position. Strong geometry can support weak/`None` canned open-palm output, but never overrides a confident contradictory gesture. Mirrored and scaled hands classify symmetrically; Victory and incomplete landmarks remain non-confirming.
+- Gate C — sequence core complete in tests, interface wiring pending: stable ordered open-palm → thumb-folded → closed-fist stages are required on the same hand within eight seconds. A standalone closed fist, wrong order, timeout, stale frames, uncertainty, or hand change cannot confirm critical assistance.
+- Gates D–F — pending.

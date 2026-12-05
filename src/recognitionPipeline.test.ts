@@ -3,6 +3,7 @@ import {
   GestureRecognitionPipeline,
   type RecognitionResultLike,
 } from "./recognitionPipeline";
+import { makeHandLandmarks } from "./handLandmarkFixtures";
 
 const result = (
   gestureName: string | null,
@@ -13,6 +14,18 @@ const result = (
   gestures: gestureName ? [[{ categoryName: gestureName, score: confidence }]] : [],
   landmarks: gestureName ? [[{ x: wristX, y: 0.5 }]] : [],
   handedness: gestureName ? [[{ categoryName: handedness }]] : [],
+});
+
+const landmarkResult = (
+  pose: "open-palm" | "thumb-folded" | "closed-fist" | "victory",
+  gestureName: string,
+  confidence: number,
+  mirrored = false,
+  handedness = "Left",
+): RecognitionResultLike => ({
+  gestures: [[{ categoryName: gestureName, score: confidence }]],
+  landmarks: [makeHandLandmarks(pose, mirrored)],
+  handedness: [[{ categoryName: handedness }]],
 });
 
 describe("GestureRecognitionPipeline", () => {
@@ -99,5 +112,68 @@ describe("GestureRecognitionPipeline", () => {
     expect(fist.phase).toBe("idle");
     expect(fist.elapsedMs).toBe(0);
     expect(fist.lastResetReason).toBe("conflicting-gesture");
+  });
+
+  it("uses strong mirrored geometry to supplement weak open-palm classification", () => {
+    const left = new GestureRecognitionPipeline();
+    const right = new GestureRecognitionPipeline();
+    let leftConfirmed = false;
+    let rightConfirmed = false;
+    for (let frame = 0; frame <= 50; frame += 1) {
+      const timestampMs = frame * 100;
+      const leftState = left.processResult(
+        landmarkResult("open-palm", "Open_Palm", 0.5, false, "Left"),
+        timestampMs,
+      );
+      const rightState = right.processResult(
+        landmarkResult("open-palm", "Open_Palm", 0.5, true, "Right"),
+        timestampMs,
+      );
+      leftConfirmed ||= leftState.confirmedNow;
+      rightConfirmed ||= rightState.confirmedNow;
+      expect(leftState.classifierAgreement).toBe("geometry-support");
+      expect(leftState.elapsedMs).toBe(rightState.elapsedMs);
+    }
+    expect(leftConfirmed).toBe(true);
+    expect(rightConfirmed).toBe(true);
+  });
+
+  it("does not let negative geometry supplement an unrelated gesture", () => {
+    const pipeline = new GestureRecognitionPipeline();
+    const state = pipeline.processResult(landmarkResult("victory", "Victory", 0.9), 0);
+    expect(state.geometry.pose).toBe("uncertain");
+    expect(state.phase).toBe("idle");
+    expect(state.classifierAgreement).toBe("classifier-only");
+  });
+
+  it("confirms the full critical sequence but not a standalone closed fist", () => {
+    const pipeline = new GestureRecognitionPipeline();
+    let timestampMs = 0;
+    for (; timestampMs <= 400; timestampMs += 100) {
+      pipeline.processResult(landmarkResult("open-palm", "Open_Palm", 0.85), timestampMs);
+    }
+    for (; timestampMs <= 900; timestampMs += 100) {
+      pipeline.processResult(landmarkResult("thumb-folded", "None", 0.8), timestampMs);
+    }
+    let criticalConfirmed = false;
+    for (; timestampMs <= 1_400; timestampMs += 100) {
+      const state = pipeline.processResult(
+        landmarkResult("closed-fist", "Closed_Fist", 0.9),
+        timestampMs,
+      );
+      criticalConfirmed ||= state.criticalConfirmedNow;
+      expect(state.confirmedNow).toBe(false);
+    }
+    expect(criticalConfirmed).toBe(true);
+
+    const fistOnly = new GestureRecognitionPipeline();
+    let falseCritical = false;
+    for (let frame = 0; frame <= 20; frame += 1) {
+      falseCritical ||= fistOnly.processResult(
+        landmarkResult("closed-fist", "Closed_Fist", 0.95),
+        frame * 100,
+      ).criticalConfirmedNow;
+    }
+    expect(falseCritical).toBe(false);
   });
 });

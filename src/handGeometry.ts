@@ -1,0 +1,173 @@
+export interface HandLandmark {
+  x: number;
+  y: number;
+  z?: number;
+}
+
+export type FingerState = "extended" | "folded" | "uncertain";
+export type GeometricHandPose = "open-palm" | "thumb-folded" | "closed-fist" | "uncertain";
+
+export interface HandGeometryResult {
+  pose: GeometricHandPose;
+  confidence: number;
+  fingers: {
+    thumb: FingerState;
+    index: FingerState;
+    middle: FingerState;
+    ring: FingerState;
+    pinky: FingerState;
+  };
+  available: boolean;
+}
+
+const FINGER_LANDMARKS = [
+  [5, 6, 7, 8],
+  [9, 10, 11, 12],
+  [13, 14, 15, 16],
+  [17, 18, 19, 20],
+] as const;
+
+export function classifyHandGeometry(landmarks: readonly HandLandmark[]): HandGeometryResult {
+  if (landmarks.length < 21 || landmarks.some((point) => !isFinitePoint(point))) {
+    return unavailableResult();
+  }
+
+  const wrist = landmarks[0];
+  const middleMcp = landmarks[9];
+  const indexMcp = landmarks[5];
+  const pinkyMcp = landmarks[17];
+  if (!wrist || !middleMcp || !indexMcp || !pinkyMcp) return unavailableResult();
+
+  const palmScale = Math.max(
+    distance(wrist, middleMcp),
+    distance(indexMcp, pinkyMcp),
+    0.0001,
+  );
+  const states = FINGER_LANDMARKS.map(([mcp, pip, dip, tip]) =>
+    classifyFinger(landmarks, mcp, pip, dip, tip, palmScale));
+  const [index, middle, ring, pinky] = states;
+  if (!index || !middle || !ring || !pinky) return unavailableResult();
+
+  const palmCenter = averagePoint([indexMcp, middleMcp, landmarks[13]!, pinkyMcp]);
+  const thumbTip = landmarks[4]!;
+  const thumbIp = landmarks[3]!;
+  const thumbTipToCenter = distance(thumbTip, palmCenter) / palmScale;
+  const thumbIpToCenter = distance(thumbIp, palmCenter) / palmScale;
+  const thumb: FingerState =
+    thumbTipToCenter <= 0.72 && thumbTipToCenter < thumbIpToCenter * 0.95
+      ? "folded"
+      : thumbTipToCenter >= 1.05
+        ? "extended"
+        : "uncertain";
+
+  const extendedCount = states.filter((state) => state === "extended").length;
+  const foldedCount = states.filter((state) => state === "folded").length;
+  let pose: GeometricHandPose = "uncertain";
+  let confidence = Math.max(extendedCount, foldedCount) / 4;
+  if (extendedCount === 4 && thumb === "folded") {
+    pose = "thumb-folded";
+    confidence = 1;
+  } else if (extendedCount === 4 && thumb !== "folded") {
+    pose = "open-palm";
+    confidence = thumb === "extended" ? 1 : 0.88;
+  } else if (foldedCount === 4) {
+    pose = "closed-fist";
+    confidence = thumb === "folded" ? 1 : 0.9;
+  }
+
+  return {
+    pose,
+    confidence,
+    fingers: { thumb, index, middle, ring, pinky },
+    available: true,
+  };
+}
+
+function classifyFinger(
+  landmarks: readonly HandLandmark[],
+  mcpIndex: number,
+  pipIndex: number,
+  dipIndex: number,
+  tipIndex: number,
+  palmScale: number,
+): FingerState {
+  const mcp = landmarks[mcpIndex];
+  const pip = landmarks[pipIndex];
+  const dip = landmarks[dipIndex];
+  const tip = landmarks[tipIndex];
+  const wrist = landmarks[0];
+  if (!mcp || !pip || !dip || !tip || !wrist) return "uncertain";
+
+  const pipAngle = jointAngle(mcp, pip, dip);
+  const dipAngle = jointAngle(pip, dip, tip);
+  const tipDistance = distance(wrist, tip);
+  const pipDistance = distance(wrist, pip);
+  if (
+    pipAngle >= 150 &&
+    dipAngle >= 145 &&
+    tipDistance >= pipDistance + 0.3 * palmScale
+  ) {
+    return "extended";
+  }
+  if (pipAngle <= 135 && tipDistance <= pipDistance + 0.25 * palmScale) {
+    return "folded";
+  }
+  return "uncertain";
+}
+
+function jointAngle(first: HandLandmark, vertex: HandLandmark, third: HandLandmark): number {
+  const vectorA = vector(vertex, first);
+  const vectorB = vector(vertex, third);
+  const denominator = magnitude(vectorA) * magnitude(vectorB);
+  if (denominator <= Number.EPSILON) return 0;
+  const cosine = clamp(dot(vectorA, vectorB) / denominator, -1, 1);
+  return Math.acos(cosine) * 180 / Math.PI;
+}
+
+function vector(from: HandLandmark, to: HandLandmark): [number, number, number] {
+  return [to.x - from.x, to.y - from.y, (to.z ?? 0) - (from.z ?? 0)];
+}
+
+function dot(a: [number, number, number], b: [number, number, number]): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function magnitude(value: [number, number, number]): number {
+  return Math.hypot(value[0], value[1], value[2]);
+}
+
+function distance(a: HandLandmark, b: HandLandmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
+}
+
+function averagePoint(points: readonly HandLandmark[]): HandLandmark {
+  return {
+    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+    z: points.reduce((sum, point) => sum + (point.z ?? 0), 0) / points.length,
+  };
+}
+
+function isFinitePoint(point: HandLandmark): boolean {
+  return Number.isFinite(point.x) && Number.isFinite(point.y) &&
+    (point.z === undefined || Number.isFinite(point.z));
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
+function unavailableResult(): HandGeometryResult {
+  return {
+    pose: "uncertain",
+    confidence: 0,
+    fingers: {
+      thumb: "uncertain",
+      index: "uncertain",
+      middle: "uncertain",
+      ring: "uncertain",
+      pinky: "uncertain",
+    },
+    available: false,
+  };
+}
