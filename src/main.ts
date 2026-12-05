@@ -4,8 +4,10 @@ import {
   type GestureRecognizerResult,
 } from "@mediapipe/tasks-vision";
 import "./style.css";
-import { GestureValidationMachine, type ValidationSnapshot } from "./gestureStateMachine";
-import { SingleHandTracker } from "./handTracker";
+import {
+  GestureRecognitionPipeline,
+  type ProcessedRecognition,
+} from "./recognitionPipeline";
 
 const INFERENCE_INTERVAL_MS = 100;
 const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
@@ -47,9 +49,15 @@ const fpsMetric = requireElement("fps-metric");
 const latencyMetric = requireElement("latency-metric");
 const errorMessage = requireElement("error-message");
 const incidentList = requireElement("incident-list");
+const diagnosticRaw = requireElement("diagnostic-raw");
+const diagnosticSmoothed = requireElement("diagnostic-smoothed");
+const diagnosticState = requireElement("diagnostic-state");
+const diagnosticEvidence = requireElement("diagnostic-evidence");
+const diagnosticReset = requireElement("diagnostic-reset");
+const diagnosticHand = requireElement("diagnostic-hand");
+const diagnosticPerformance = requireElement("diagnostic-performance");
 
-const validationMachine = new GestureValidationMachine();
-const handTracker = new SingleHandTracker();
+const recognitionPipeline = new GestureRecognitionPipeline();
 let recognizer: GestureRecognizer | null = null;
 let recognizerPromise: Promise<GestureRecognizer> | null = null;
 let stream: MediaStream | null = null;
@@ -132,8 +140,7 @@ async function startMonitoring(): Promise<void> {
     await video.play();
 
     isMonitoring = true;
-    validationMachine.reset();
-    handTracker.reset();
+    recognitionPipeline.reset();
     resetMetrics();
     updateRunningUi();
     animationFrameId = requestAnimationFrame(inferenceLoop);
@@ -176,57 +183,45 @@ function inferenceLoop(timestampMs: number): void {
 }
 
 function processRecognition(result: GestureRecognizerResult, timestampMs: number): void {
-  const topGesture = result.gestures[0]?.[0];
-  const wrist = result.landmarks[0]?.[0];
-  const handedness = result.handedness[0]?.[0]?.categoryName ?? "Unknown";
-  let handId: string | null = null;
-
-  if (wrist) {
-    handId = handTracker.identify(timestampMs, handedness, { x: wrist.x, y: wrist.y });
-  } else {
-    handTracker.markMissing(timestampMs);
-  }
-
-  const categoryName = topGesture?.categoryName ?? null;
-  const confidence = topGesture?.score ?? 0;
-  const snapshot = validationMachine.process({
-    timestampMs,
-    gestureName: categoryName,
-    confidence,
-    handId,
-  });
-
-  updateRecognitionUi(categoryName, confidence, snapshot);
-  if (snapshot.confirmedNow) createIncident();
+  const processed = recognitionPipeline.processResult(result, timestampMs);
+  updateRecognitionUi(processed);
+  if (processed.confirmedNow) createIncident();
 }
 
-function updateRecognitionUi(
-  categoryName: string | null,
-  confidence: number,
-  snapshot: ValidationSnapshot,
-): void {
+function updateRecognitionUi(processed: ProcessedRecognition): void {
+  const categoryName = processed.rawGestureName;
+  const confidence = processed.rawConfidence;
   const readableGesture = categoryName ? categoryName.replaceAll("_", " ") : "No detection";
   const openPalm = categoryName === "Open_Palm";
   gestureName.textContent = readableGesture;
   gestureSymbol.textContent = openPalm ? "✋" : "—";
-  confidenceLabel.textContent = categoryName ? `Confidence ${Math.round(confidence * 100)}%` : "Confidence —";
-  elapsedLabel.textContent = `${(snapshot.elapsedMs / 1_000).toFixed(1)} / 5.0 s`;
-  progressFill.style.width = `${snapshot.progress * 100}%`;
-  progressTrack.setAttribute("aria-valuenow", (snapshot.elapsedMs / 1_000).toFixed(1));
+  confidenceLabel.textContent = categoryName
+    ? `Raw ${Math.round(confidence * 100)}% · smoothed ${Math.round(processed.smoothedConfidence * 100)}%`
+    : "Confidence —";
+  elapsedLabel.textContent = `${(processed.elapsedMs / 1_000).toFixed(1)} / 5.0 s`;
+  progressFill.style.width = `${processed.progress * 100}%`;
+  progressTrack.setAttribute("aria-valuenow", (processed.elapsedMs / 1_000).toFixed(1));
+
+  diagnosticRaw.textContent = `${readableGesture} · ${(confidence * 100).toFixed(1)}%`;
+  diagnosticSmoothed.textContent = `${(processed.smoothedConfidence * 100).toFixed(1)}%`;
+  diagnosticState.textContent = processed.phase;
+  diagnosticEvidence.textContent = `${processed.elapsedMs.toFixed(0)} ms`;
+  diagnosticReset.textContent = processed.lastResetReason;
+  diagnosticHand.textContent = `${processed.handContinuity}${processed.handId ? ` · ${processed.handId}` : ""}`;
 
   recognitionBadge.className = "badge";
-  if (snapshot.phase === "validating") {
+  if (processed.phase === "validating") {
     recognitionBadge.textContent = "Validating";
     validationHelp.textContent = "Keep the same open palm visible and steady.";
-  } else if (snapshot.phase === "awaiting-release") {
+  } else if (processed.phase === "awaiting-release") {
     recognitionBadge.textContent = "Confirmed";
     recognitionBadge.classList.add("confirmed");
     validationHelp.textContent = "Incident created. Lower your hand to rearm.";
   } else {
     recognitionBadge.textContent = "Scanning";
     recognitionBadge.classList.add("neutral");
-    validationHelp.textContent = openPalm && confidence < 0.8
-      ? "Open palm detected below the 80% threshold."
+    validationHelp.textContent = openPalm && processed.smoothedConfidence < 0.7
+      ? "Open palm detected; hold steady to reach the 70% entry threshold."
       : "Show an open palm to begin validation.";
   }
 }
@@ -304,8 +299,7 @@ function stopMonitoring(label: string): void {
   animationFrameId = null;
   stopMediaTracks();
   video.srcObject = null;
-  validationMachine.reset();
-  handTracker.reset();
+  recognitionPipeline.reset();
   updateStoppedUi(label);
   resetRecognitionUi();
 }
@@ -361,6 +355,13 @@ function resetRecognitionUi(): void {
   validationHelp.textContent = "Show an open palm to begin validation.";
   recognitionBadge.textContent = "Waiting";
   recognitionBadge.className = "badge neutral";
+  diagnosticRaw.textContent = "—";
+  diagnosticSmoothed.textContent = "—";
+  diagnosticState.textContent = "idle";
+  diagnosticEvidence.textContent = "0 ms";
+  diagnosticReset.textContent = "manual-reset";
+  diagnosticHand.textContent = "—";
+  diagnosticPerformance.textContent = "—";
 }
 
 function updatePerformanceMetrics(completedAt: number, latencyMs: number): void {
@@ -371,6 +372,7 @@ function updatePerformanceMetrics(completedAt: number, latencyMs: number): void 
   lastInferenceCompletedAt = completedAt;
   fpsMetric.textContent = smoothedFps === null ? "Measuring" : smoothedFps.toFixed(1);
   latencyMetric.textContent = `${latencyMs.toFixed(1)} ms`;
+  diagnosticPerformance.textContent = `${smoothedFps?.toFixed(1) ?? "measuring"} FPS · ${latencyMs.toFixed(1)} ms`;
 }
 
 function resetMetrics(): void {
@@ -380,6 +382,7 @@ function resetMetrics(): void {
   smoothedFps = null;
   fpsMetric.textContent = "Measuring";
   latencyMetric.textContent = "Measuring";
+  diagnosticPerformance.textContent = "Measuring";
 }
 
 function loadIncidents(): Incident[] {

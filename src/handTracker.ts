@@ -10,22 +10,35 @@ interface TrackedHand {
   lastSeenAt: number;
 }
 
+export type HandContinuity = "new" | "continued" | "changed" | "missing" | "lost";
+
+export interface HandIdentity {
+  id: string;
+  continuity: HandContinuity;
+}
+
 export class SingleHandTracker {
   private current: TrackedHand | null = null;
   private nextId = 1;
 
   constructor(
-    private readonly missingToleranceMs = 300,
-    private readonly maximumWristDistance = 0.35,
+    private readonly missingToleranceMs = 500,
+    private readonly maximumWristDistance = 0.45,
+    private readonly handednessFlipDistance = 0.18,
   ) {}
 
-  identify(timestampMs: number, handedness: string, wrist: WristPoint): string {
+  identify(timestampMs: number, handedness: string, wrist: WristPoint): HandIdentity {
+    const hadTrackedHand = this.current !== null;
+    const wristDistance = this.current
+      ? Math.hypot(wrist.x - this.current.wrist.x, wrist.y - this.current.wrist.y)
+      : Number.POSITIVE_INFINITY;
+    const handednessIsContinuous =
+      this.current?.handedness === handedness || wristDistance <= this.handednessFlipDistance;
     const isSameHand =
       this.current !== null &&
       timestampMs - this.current.lastSeenAt <= this.missingToleranceMs &&
-      this.current.handedness === handedness &&
-      Math.hypot(wrist.x - this.current.wrist.x, wrist.y - this.current.wrist.y) <=
-        this.maximumWristDistance;
+      handednessIsContinuous &&
+      wristDistance <= this.maximumWristDistance;
 
     let updated: TrackedHand;
     if (!isSameHand || this.current === null) {
@@ -45,13 +58,18 @@ export class SingleHandTracker {
     }
 
     this.current = updated;
-    return updated.id;
+    return {
+      id: updated.id,
+      continuity: isSameHand ? "continued" : hadTrackedHand ? "changed" : "new",
+    };
   }
 
-  markMissing(timestampMs: number): void {
+  markMissing(timestampMs: number): HandContinuity {
     if (this.current && timestampMs - this.current.lastSeenAt > this.missingToleranceMs) {
       this.current = null;
+      return "lost";
     }
+    return "missing";
   }
 
   reset(): void {

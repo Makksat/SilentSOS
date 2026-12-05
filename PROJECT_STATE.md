@@ -4,24 +4,32 @@
 
 - Responsive single-screen Vite + TypeScript dashboard with real webcam start/stop controls.
 - Local MediaPipe Gesture Recognizer CPU inference using bundled WASM and the official gesture model.
-- Deterministic five-second open-palm validation with 80% threshold, 300 ms tolerance, stale-frame protection, hand-change reset, duplicate prevention, and release-to-rearm.
+- Deterministic five-second evidence accumulator with 70% entry / 62% continuation hysteresis, EMA confidence smoothing, 500 ms interruption tolerance, stale-frame protection, hand-change reset, duplicate prevention, and release-to-rearm.
 - Simulated incident workflow with metadata-only localStorage persistence, acknowledge, and resolve actions.
 - Camera/model/inference error handling, track cleanup, measured inference FPS/latency, and explicit local-processing/simulation labels.
-- Permanent project rules, startup instructions, and focused state-machine tests.
+- Optional runtime diagnostics for raw/smoothed confidence, temporal state, evidence, reset reason, hand continuity, FPS, and latency.
+- Permanent project rules, startup instructions, focused state-machine tests, and MediaPipe-shaped integration tests.
+
+## Mission 01.1 diagnosis
+
+- MediaPipe category mapping (`Open_Palm`), 0–1 score scale, monotonic millisecond timestamps, persistent state-machine instance, and UI progress binding were correct.
+- Root cause: the camera path applied a hard 0.80 threshold to every frame without smoothing or hysteresis. Observed 0.70–0.73 open-palm frames could not enter validation; isolated higher frames entered at 0.0 seconds but did not provide stable evidence. Original tests bypassed MediaPipe result mapping, hand tracking, and incident-trigger integration by supplying ideal 0.95 observations directly.
+- Correction: confidence EMA (`alpha = 0.35`), 0.70 entry threshold, 0.62 continuation threshold, and evidence-only accumulation. Invalid or unobserved intervals pause rather than advance progress; interruptions at 500 ms, stale gaps over 500 ms, hand changes, and confident conflicting gestures reset validation.
 
 ## Verification
 
-- `npm test`: passed, 9 tests on 2026-12-05.
+- `npm test`: passed, 14 tests across 2 files on 2026-12-05.
 - `npm run build`: passed with Vite 8.4.1 on 2026-12-05.
 - Local dev server: index, model (8,373,440 bytes), and WASM (14,936,533 bytes) each returned HTTP 200.
 - Browser UI automation: not available in this environment.
-- Physical webcam/model validation: not performed; requires the manual procedure in `README.md`.
+- User physical test before Mission 01.1 verified real webcam/model inference at 9.2–9.4 FPS and 47–50 ms latency on an Intel MacBook 2019.
+- Post-fix physical confirmation and incident generation: not yet verified; requires the manual procedure in `README.md`.
 
 ## Blockers
 
-- No implementation blocker. Physical camera behavior and Intel Mac inference performance remain unverified until the manual check.
+- No implementation blocker. Post-fix temporal confirmation and incident generation remain physically unverified.
 
 ## Next steps
 
-- Perform the short physical webcam verification in `README.md`.
+- Perform the post-fix physical webcam verification in `README.md` and calibrate only if diagnostics provide evidence.
 - Optional next mission: add a local VLM behind an independent adapter; do not make core detection depend on it.
