@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LocalIntelligenceError,
   analyzeLocalFrame,
+  validateTemporalIntelligenceResult,
   validateIntelligenceResult,
 } from "./localIntelligence";
 
@@ -47,5 +48,30 @@ describe("local intelligence response validation", () => {
       unavailable: true,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("validates bounded multi-frame temporal output", () => {
+    const result = validateTemporalIntelligenceResult({
+      model: "qwen3.5:0.8b",
+      observations: {
+        summary: "A raised hand is visible across selected frames.",
+        before: "The hand is lower in the first sampled frame.",
+        during: "An open palm is visible near confirmation.",
+        after: "The hand remains visible in the final sampled frame.",
+        limitations: ["Only five sparse frames were analyzed."],
+      },
+      metrics: {
+        wallTimeMs: 9_000,
+        ollamaTotalMs: 8_900,
+        promptTokens: 300,
+        outputTokens: 90,
+        analyzedFrames: 5,
+      },
+    });
+    expect(result.metrics.analyzedFrames).toBe(5);
+    expect(() => validateTemporalIntelligenceResult({
+      ...result,
+      metrics: { ...result.metrics, analyzedFrames: 6 },
+    })).toThrow();
   });
 });

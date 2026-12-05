@@ -19,9 +19,12 @@
             <h1>Silent<span>SOS</span></h1>
           </div>
         </div>
-        <div class="system-pill" id="system-pill">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="system-label">System ready</span>
+        <div class="top-status">
+          <div class="active-indicator" id="active-indicator" hidden>0 active incidents</div>
+          <div class="system-pill" id="system-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="system-label">System ready</span>
+          </div>
         </div>
       </header>
 
@@ -78,6 +81,10 @@
               <p class="confidence" id="confidence">Confidence —</p>
             </div>
           </div>
+          <div class="sequence-strip">
+            <span>Critical sequence stage</span>
+            <strong id="critical-stage">Idle</strong>
+          </div>
 
           <div class="validation-block">
             <div class="validation-labels">
@@ -118,6 +125,8 @@
               <div><dt>Validated evidence</dt><dd id="diagnostic-evidence">0 ms</dd></div>
               <div><dt>Last reset</dt><dd id="diagnostic-reset">none</dd></div>
               <div><dt>Hand continuity</dt><dd id="diagnostic-hand">—</dd></div>
+              <div><dt>Geometric pose</dt><dd id="diagnostic-geometry">Unavailable</dd></div>
+              <div><dt>Classifier agreement</dt><dd id="diagnostic-agreement">Unavailable</dd></div>
               <div><dt>Performance</dt><dd id="diagnostic-performance">—</dd></div>
               <div><dt>Local VLM</dt><dd id="diagnostic-vlm">Checking…</dd></div>
               <div><dt>VLM calls</dt><dd id="diagnostic-vlm-calls">0</dd></div>

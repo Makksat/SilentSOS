@@ -11,10 +11,12 @@ import {
 import {
   LocalIntelligenceError,
   analyzeLocalFrame,
+  analyzeLocalFrames,
   captureAnalysisFrame,
   fetchIntelligenceStatus,
   type IntelligenceMetrics,
   type IntelligenceState,
+  type TemporalObservations,
   type VisualObservations,
 } from "./localIntelligence";
 import {
@@ -22,17 +24,27 @@ import {
   selectEvidencePreviewFrames,
   type EvidenceMetadata,
 } from "./frameEvidence";
+import { findUpgradeableStandardIncident } from "./incidentPriority";
 
 const INFERENCE_INTERVAL_MS = 100;
 const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
 const LOCATION_LABEL = "Demo Zone · Station 01";
 
 type IncidentStatus = "new" | "acknowledged" | "resolved";
+type AssistanceLevel = "standard" | "critical";
 
 interface IncidentIntelligence {
   state: IntelligenceState;
   model?: string;
   observations?: VisualObservations;
+  metrics?: IntelligenceMetrics;
+  error?: string;
+}
+
+interface IncidentTemporalIntelligence {
+  state: IntelligenceState;
+  model?: string;
+  observations?: TemporalObservations;
   metrics?: IntelligenceMetrics;
   error?: string;
 }
@@ -44,8 +56,11 @@ interface Incident {
   location: string;
   status: IncidentStatus;
   dispatch: "simulated";
+  level?: AssistanceLevel;
+  criticalConfirmedAt?: string;
   intelligence?: IncidentIntelligence;
   evidence?: EvidenceMetadata;
+  temporalIntelligence?: IncidentTemporalIntelligence;
 }
 
 const requireElement = <T extends HTMLElement>(id: string): T => {
@@ -85,6 +100,10 @@ const diagnosticVlmCalls = requireElement("diagnostic-vlm-calls");
 const diagnosticAnalyzedFrames = requireElement("diagnostic-analyzed-frames");
 const diagnosticBuffer = requireElement("diagnostic-buffer");
 const evidenceConsent = requireElement<HTMLInputElement>("evidence-consent");
+const diagnosticGeometry = requireElement("diagnostic-geometry");
+const diagnosticAgreement = requireElement("diagnostic-agreement");
+const criticalStage = requireElement("critical-stage");
+const activeIndicator = requireElement("active-indicator");
 
 const recognitionPipeline = new GestureRecognitionPipeline();
 const frameEvidenceBuffer = new FrameEvidenceBuffer();
@@ -222,8 +241,10 @@ function inferenceLoop(timestampMs: number): void {
 function processRecognition(result: GestureRecognizerResult, timestampMs: number): void {
   const processed = recognitionPipeline.processResult(result, timestampMs);
   updateRecognitionUi(processed);
-  if (processed.confirmedNow) {
-    const incident = createIncident();
+  if (processed.criticalConfirmedNow) {
+    handleCriticalConfirmation();
+  } else if (processed.confirmedNow) {
+    const incident = createIncident("standard");
     if (evidenceConsent.checked) startIncidentEvidence(incident.id);
     queueIncidentAnalysis(incident.id);
   }
@@ -232,8 +253,12 @@ function processRecognition(result: GestureRecognizerResult, timestampMs: number
 function updateRecognitionUi(processed: ProcessedRecognition): void {
   const categoryName = processed.rawGestureName;
   const confidence = processed.rawConfidence;
-  const readableGesture = categoryName ? categoryName.replaceAll("_", " ") : "No detection";
-  const openPalm = categoryName === "Open_Palm";
+  const geometrySupportedPalm =
+    processed.geometry.pose === "open-palm" && processed.classifierAgreement === "geometry-support";
+  const readableGesture = geometrySupportedPalm
+    ? "Open palm · geometry supported"
+    : categoryName ? categoryName.replaceAll("_", " ") : "No detection";
+  const openPalm = categoryName === "Open_Palm" || geometrySupportedPalm;
   gestureName.textContent = readableGesture;
   gestureSymbol.textContent = openPalm ? "✋" : "—";
   confidenceLabel.textContent = categoryName
@@ -253,6 +278,12 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
     processed.rawHandedness,
     processed.handId,
   ].filter(Boolean).join(" · ");
+  diagnosticGeometry.textContent = processed.geometry.available
+    ? `${processed.geometry.pose} · ${Math.round(processed.geometry.confidence * 100)}%`
+    : "Unavailable";
+  diagnosticAgreement.textContent = processed.classifierAgreement;
+  criticalStage.textContent = formatCriticalStage(processed.criticalStage);
+  criticalStage.className = processed.criticalStage === "completed" ? "critical" : "";
 
   recognitionBadge.className = "badge";
   if (processed.phase === "validating") {
@@ -271,7 +302,7 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
   }
 }
 
-function createIncident(): Incident {
+function createIncident(level: AssistanceLevel): Incident {
   const incident: Incident = {
     id: crypto.randomUUID(),
     timestamp: new Date().toISOString(),
@@ -279,12 +310,32 @@ function createIncident(): Incident {
     location: LOCATION_LABEL,
     status: "new",
     dispatch: "simulated",
+    level,
+    criticalConfirmedAt: level === "critical" ? new Date().toISOString() : undefined,
     intelligence: { state: "pending" },
   };
   incidents = [incident, ...incidents].slice(0, 20);
   saveIncidents();
   renderIncidents();
   return incident;
+}
+
+function handleCriticalConfirmation(): void {
+  const now = Date.now();
+  const existingId = findUpgradeableStandardIncident(incidents, now);
+
+  if (existingId) {
+    incidents = incidents.map((incident) => incident.id === existingId
+      ? { ...incident, level: "critical", criticalConfirmedAt: new Date(now).toISOString() }
+      : incident);
+    saveIncidents();
+    renderIncidents();
+    return;
+  }
+
+  const incident = createIncident("critical");
+  if (evidenceConsent.checked) startIncidentEvidence(incident.id);
+  queueIncidentAnalysis(incident.id);
 }
 
 function queueIncidentAnalysis(incidentId: string): void {
@@ -357,7 +408,11 @@ function handleIncidentAction(event: Event): void {
   if (id && action === "delete-evidence") {
     frameEvidenceBuffer.deleteIncident(id);
     incidents = incidents.map((incident) => incident.id === id
-      ? { ...incident, evidence: deletedEvidence("Deleted by operator") }
+      ? {
+          ...incident,
+          evidence: deletedEvidence("Deleted by operator"),
+          temporalIntelligence: pendingTemporalFailure("Evidence deleted before temporal analysis"),
+        }
       : incident);
     updateBufferDiagnostic();
     saveIncidents();
@@ -379,6 +434,7 @@ function handleIncidentAction(event: Event): void {
 }
 
 function renderIncidents(): void {
+  updateActiveIncidentIndicator();
   if (incidents.length === 0) {
     incidentList.innerHTML = `
       <div class="empty-state">
@@ -392,18 +448,22 @@ function renderIncidents(): void {
   incidentList.innerHTML = incidents.map((incident) => {
     const date = new Date(incident.timestamp);
     const safeStatus = escapeHtml(incident.status);
+    const level = incident.level ?? "standard";
     return `
-      <article class="incident-card ${safeStatus}">
+      <article class="incident-card ${safeStatus} ${level}">
         <div class="incident-topline">
-          <span class="incident-status">${formatStatus(incident.status)}</span>
+          <span class="incident-status">${level === "critical" ? "Critical" : "Standard"} · ${formatStatus(incident.status)}</span>
           <time datetime="${escapeHtml(incident.timestamp)}">${escapeHtml(date.toLocaleString())}</time>
         </div>
         <div class="incident-details">
           <div><span>Gesture</span><strong>${escapeHtml(incident.gesture)}</strong></div>
+          <div><span>Assistance</span><strong>${level === "critical" ? "Critical priority" : "Standard"}</strong></div>
           <div><span>Location</span><strong>${escapeHtml(incident.location)}</strong></div>
           <div><span>Dispatch</span><strong>Simulated only</strong></div>
         </div>
+        ${level === "critical" ? "<p class=\"critical-disclaimer\">Application-defined priority notification; not proof of danger and no emergency service is contacted.</p>" : ""}
         ${renderIncidentIntelligence(incident.intelligence)}
+        ${renderTemporalIntelligence(incident.temporalIntelligence)}
         ${renderIncidentEvidence(incident)}
         <div class="incident-actions">
           <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
@@ -411,6 +471,16 @@ function renderIncidents(): void {
         </div>
       </article>`;
   }).join("");
+}
+
+function updateActiveIncidentIndicator(): void {
+  const active = incidents.filter((incident) => incident.status !== "resolved");
+  const criticalCount = active.filter((incident) => (incident.level ?? "standard") === "critical").length;
+  activeIndicator.hidden = active.length === 0;
+  activeIndicator.textContent = criticalCount > 0
+    ? `${criticalCount} critical · ${active.length} active`
+    : `${active.length} active incident${active.length === 1 ? "" : "s"}`;
+  activeIndicator.className = `active-indicator${criticalCount > 0 ? " critical" : ""}`;
 }
 
 function renderIncidentEvidence(incident: Incident): string {
@@ -474,12 +544,17 @@ function captureEvidenceFrame(): void {
           return { ...incident, evidence: frameEvidenceBuffer.getMetadata(incident.id) };
         }
         if (update.expiredIncidentIds.includes(incident.id)) {
-          return { ...incident, evidence: deletedEvidence("Automatically cleared after retention limit") };
+          return {
+            ...incident,
+            evidence: deletedEvidence("Automatically cleared after retention limit"),
+            temporalIntelligence: pendingTemporalFailure("Evidence expired before temporal analysis"),
+          };
         }
         return incident;
       });
       saveIncidents();
       renderIncidents();
+      update.completedIncidentIds.forEach(queueTemporalIncidentAnalysis);
     }
     updateBufferDiagnostic();
   } catch {
@@ -491,10 +566,18 @@ function startIncidentEvidence(incidentId: string): void {
   const evictedIds = frameEvidenceBuffer.startIncident(incidentId, Date.now());
   incidents = incidents.map((incident) => {
     if (incident.id === incidentId) {
-      return { ...incident, evidence: frameEvidenceBuffer.getMetadata(incidentId) };
+      return {
+        ...incident,
+        evidence: frameEvidenceBuffer.getMetadata(incidentId),
+        temporalIntelligence: { state: "pending" },
+      };
     }
     if (evictedIds.includes(incident.id)) {
-      return { ...incident, evidence: deletedEvidence("Automatically cleared to enforce memory limit") };
+      return {
+        ...incident,
+        evidence: deletedEvidence("Automatically cleared to enforce memory limit"),
+        temporalIntelligence: pendingTemporalFailure("Evidence evicted before temporal analysis"),
+      };
     }
     return incident;
   });
@@ -503,13 +586,72 @@ function startIncidentEvidence(incidentId: string): void {
   updateBufferDiagnostic();
 }
 
+function queueTemporalIncidentAnalysis(incidentId: string): void {
+  const frames = selectEvidencePreviewFrames(frameEvidenceBuffer.getFrames(incidentId), 5);
+  if (frames.length < 3) {
+    updateIncidentTemporalIntelligence(incidentId, {
+      state: "failed",
+      error: "Fewer than three timestamped frames were available",
+    });
+    return;
+  }
+  const inputs = frames.map((frame) => ({
+    timestamp: new Date(frame.capturedAt).toISOString(),
+    imageBase64: frame.imageBase64,
+  }));
+  vlmQueue = vlmQueue
+    .catch(() => undefined)
+    .then(() => analyzeTemporalIncidentFrames(incidentId, inputs));
+}
+
+async function analyzeTemporalIncidentFrames(
+  incidentId: string,
+  frames: Array<{ timestamp: string; imageBase64: string }>,
+): Promise<void> {
+  updateIncidentTemporalIntelligence(incidentId, { state: "analyzing" });
+  vlmCallCount += 1;
+  diagnosticVlmCalls.textContent = String(vlmCallCount);
+  try {
+    const result = await analyzeLocalFrames(frames);
+    analyzedFrameCount += result.metrics.analyzedFrames;
+    diagnosticAnalyzedFrames.textContent = String(analyzedFrameCount);
+    updateIncidentTemporalIntelligence(incidentId, {
+      state: "completed",
+      model: result.model,
+      observations: result.observations,
+      metrics: result.metrics,
+    });
+  } catch (error) {
+    const unavailable = error instanceof LocalIntelligenceError && error.unavailable;
+    updateIncidentTemporalIntelligence(incidentId, {
+      state: unavailable ? "unavailable" : "failed",
+      error: error instanceof Error ? error.message : "Local temporal analysis failed",
+    });
+  }
+}
+
+function updateIncidentTemporalIntelligence(
+  incidentId: string,
+  temporalIntelligence: IncidentTemporalIntelligence,
+): void {
+  incidents = incidents.map((incident) => incident.id === incidentId
+    ? { ...incident, temporalIntelligence }
+    : incident);
+  saveIncidents();
+  renderIncidents();
+}
+
 function clearAllFrameEvidence(note: string): void {
   if (frameCaptureIntervalId !== null) window.clearInterval(frameCaptureIntervalId);
   frameCaptureIntervalId = null;
   const clearedIds = frameEvidenceBuffer.clearAll();
   if (clearedIds.length > 0) {
     incidents = incidents.map((incident) => clearedIds.includes(incident.id)
-      ? { ...incident, evidence: deletedEvidence(note) }
+      ? {
+          ...incident,
+          evidence: deletedEvidence(note),
+          temporalIntelligence: pendingTemporalFailure("Evidence cleared before temporal analysis"),
+        }
       : incident);
     saveIncidents();
     renderIncidents();
@@ -526,6 +668,10 @@ function updateBufferDiagnostic(): void {
 
 function deletedEvidence(note: string): EvidenceMetadata {
   return { state: "deleted", frameCount: 0, durationMs: 0, byteSize: 0, complete: false, note };
+}
+
+function pendingTemporalFailure(error: string): IncidentTemporalIntelligence | undefined {
+  return { state: "failed", error };
 }
 
 function estimateBase64Bytes(value: string): number {
@@ -569,6 +715,41 @@ function renderIncidentIntelligence(intelligence: IncidentIntelligence | undefin
       ${limitations}
       <small>${escapeHtml(intelligence.model ?? "local model")} · ${(metrics.wallTimeMs / 1_000).toFixed(1)} s · ${escapeHtml(tokenText)} · 1 frame</small>
       <small>Supplementary context only · never used to trigger or suppress dispatch</small>
+    </section>`;
+}
+
+function renderTemporalIntelligence(
+  intelligence: IncidentTemporalIntelligence | undefined,
+): string {
+  if (!intelligence) return "";
+  const label = intelligence.state[0]?.toUpperCase() + intelligence.state.slice(1);
+  if (intelligence.state !== "completed" || !intelligence.observations || !intelligence.metrics) {
+    const message = intelligence.error ?? (
+      intelligence.state === "pending"
+        ? "Waiting for post-event timestamped frames."
+        : intelligence.state === "analyzing"
+          ? "Comparing selected chronological frames locally…"
+          : "Temporal analysis is unavailable."
+    );
+    return `
+      <section class="intelligence-block ${escapeHtml(intelligence.state)}">
+        <div class="intelligence-heading"><strong>Temporal local AI observations</strong><span>${escapeHtml(label)}</span></div>
+        <p>${escapeHtml(message)}</p>
+      </section>`;
+  }
+  const { observations, metrics } = intelligence;
+  return `
+    <section class="intelligence-block completed">
+      <div class="intelligence-heading"><strong>Temporal local AI observations</strong><span>Completed</span></div>
+      <p>${escapeHtml(observations.summary)}</p>
+      <ul>
+        <li><strong>Before:</strong> ${escapeHtml(observations.before)}</li>
+        <li><strong>During:</strong> ${escapeHtml(observations.during)}</li>
+        <li><strong>After:</strong> ${escapeHtml(observations.after)}</li>
+      </ul>
+      <p class="intelligence-limit">Limitations: ${escapeHtml(observations.limitations.join(" · "))}</p>
+      <small>${escapeHtml(intelligence.model ?? "local model")} · ${(metrics.wallTimeMs / 1_000).toFixed(1)} s · ${metrics.promptTokens ?? "?"} in · ${metrics.outputTokens ?? "?"} out · ${metrics.analyzedFrames} sampled frames</small>
+      <small>Sparse sampled frames only; unseen intervals were not analyzed.</small>
     </section>`;
 }
 
@@ -643,6 +824,10 @@ function resetRecognitionUi(): void {
   diagnosticReset.textContent = "manual-reset";
   diagnosticHand.textContent = "—";
   diagnosticPerformance.textContent = "—";
+  diagnosticGeometry.textContent = "Unavailable";
+  diagnosticAgreement.textContent = "Unavailable";
+  criticalStage.textContent = "Idle";
+  criticalStage.className = "";
 }
 
 function updatePerformanceMetrics(completedAt: number, latencyMs: number): void {
@@ -725,6 +910,13 @@ function formatStatus(status: IncidentStatus): string {
   if (status === "new") return "New assistance request";
   if (status === "acknowledged") return "Acknowledged";
   return "Resolved";
+}
+
+function formatCriticalStage(stage: ProcessedRecognition["criticalStage"]): string {
+  if (stage === "open-palm") return "Open palm registered";
+  if (stage === "thumb-folded") return "Thumb folded · awaiting finger close";
+  if (stage === "completed") return "Critical sequence confirmed";
+  return "Idle";
 }
 
 function escapeHtml(value: string): string {
