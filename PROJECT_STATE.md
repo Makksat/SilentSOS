@@ -18,26 +18,25 @@
 
 ## Verification
 
-- `npm test`: passed, 14 tests across 2 files on 2026-12-05.
+- `npm test`: passed, 22 tests across 4 files on 2026-12-05.
 - `npm run build`: passed with Vite 8.4.1 on 2026-12-05.
 - Local dev server: index, model (8,373,440 bytes), and WASM (14,936,533 bytes) each returned HTTP 200.
 - Browser UI automation: not available in this environment.
-- User physical test before Mission 01.1 verified real webcam/model inference at 9.2–9.4 FPS and 47–50 ms latency on an Intel MacBook 2019.
-- Post-fix physical confirmation and incident generation: not yet verified; requires the manual procedure in `README.md`.
+- User physical testing verified post-fix open-palm confirmation at 5.0 seconds, successful incident creation, 9.2–9.6 FPS, and 47–52 ms inference latency on an Intel MacBook 2019.
 
 ## Blockers
 
-- No implementation blocker. Post-fix temporal confirmation and incident generation remain physically unverified.
+- No core implementation blocker. Confirmation-frame VLM display and the optional frame-evidence fallback remain physically unverified in the browser.
 
 ## Next steps
 
-- Perform the post-fix physical webcam verification in `README.md` and calibrate only if diagnostics provide evidence.
-- Optional next mission: add a local VLM behind an independent adapter; do not make core detection depend on it.
+- Perform the Mission 02 physical checks in `README.md`, especially confirmation-frame observations and opt-in frame cleanup.
+- Calibrate left-hand recognition only if raw/smoothed confidence and handedness diagnostics provide evidence.
 
 ## Mission 02 gates
 
 - Gate A — complete: `qwen3.5:0.8b` locally processed a visible 384×233 JPEG and returned schema-valid JSON. Measured wall time 5,340 ms, Ollama total duration 5,230 ms, 129 prompt tokens, and 54 output tokens. Thinking was disabled and output was bounded to 160 tokens.
 - Gate B — complete: a narrow Vite middleware route analyzes one 384 px confirmation JPEG with `qwen3.5:0.8b`. The live gateway test returned validated observations in 9,509 ms with 136 prompt tokens and 71 output tokens. Invalid image input returned HTTP 400 and an unrecognized proxy path returned HTTP 404. Incidents are created and rendered before frame capture or the single-concurrency VLM queue runs; Pending, Analyzing, Completed, Failed, and Unavailable states are independent of dispatch.
 - Gate C — complete in automated coverage: inference uses the unmirrored video; only the CSS preview is mirrored. There is no left/right-specific threshold or state-machine branch. Mirrored left/right observations accumulate identically and each confirm once at five seconds. Wrist geometry tolerates close-range handedness-label flicker while a spatially distinct opposite hand resets validation. Raw handedness is now visible in diagnostics. The reported slower physical left-hand recognition appears model/pose-confidence related; no evidence justified globally lowering thresholds or adding a landmark fallback.
-- Gate D — deferred until A–C are stable: optional consent-based video evidence.
-- Gate E — deferred with video/frame buffering.
+- Gate D — playable video not implemented because browser playback could not be verified reliably. A clearly labeled, disabled-by-default timestamped still-frame fallback is implemented instead: 1 FPS, up to 20 seconds pre-event plus 15 seconds post-event, memory-only, no audio, maximum three retained incidents, ten-minute cleanup, explicit per-frame download and deletion, and cleanup on consent withdrawal, stop, or reload. Automated buffer tests pass; physical browser verification remains required.
+- Gate E — deferred. The working single-frame VLM path remains bounded and stable; no claim of temporal understanding is made.

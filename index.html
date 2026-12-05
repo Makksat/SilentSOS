@@ -54,6 +54,10 @@
             <button class="button primary" id="start-button" type="button">Start monitoring</button>
             <button class="button secondary" id="stop-button" type="button" disabled>Stop</button>
           </div>
+          <label class="evidence-consent">
+            <input id="evidence-consent" type="checkbox" />
+            <span>Preserve bounded incident still frames <small>Optional · memory only · no audio</small></span>
+          </label>
           <p class="error-message" id="error-message" role="alert" hidden></p>
         </section>
 
@@ -118,6 +122,7 @@
               <div><dt>Local VLM</dt><dd id="diagnostic-vlm">Checking…</dd></div>
               <div><dt>VLM calls</dt><dd id="diagnostic-vlm-calls">0</dd></div>
               <div><dt>Analyzed frames</dt><dd id="diagnostic-analyzed-frames">0</dd></div>
+              <div><dt>Frame buffer</dt><dd id="diagnostic-buffer">Disabled</dd></div>
             </dl>
           </details>
         </section>

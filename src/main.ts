@@ -17,6 +17,11 @@ import {
   type IntelligenceState,
   type VisualObservations,
 } from "./localIntelligence";
+import {
+  FrameEvidenceBuffer,
+  selectEvidencePreviewFrames,
+  type EvidenceMetadata,
+} from "./frameEvidence";
 
 const INFERENCE_INTERVAL_MS = 100;
 const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
@@ -40,6 +45,7 @@ interface Incident {
   status: IncidentStatus;
   dispatch: "simulated";
   intelligence?: IncidentIntelligence;
+  evidence?: EvidenceMetadata;
 }
 
 const requireElement = <T extends HTMLElement>(id: string): T => {
@@ -77,8 +83,11 @@ const diagnosticPerformance = requireElement("diagnostic-performance");
 const diagnosticVlm = requireElement("diagnostic-vlm");
 const diagnosticVlmCalls = requireElement("diagnostic-vlm-calls");
 const diagnosticAnalyzedFrames = requireElement("diagnostic-analyzed-frames");
+const diagnosticBuffer = requireElement("diagnostic-buffer");
+const evidenceConsent = requireElement<HTMLInputElement>("evidence-consent");
 
 const recognitionPipeline = new GestureRecognitionPipeline();
+const frameEvidenceBuffer = new FrameEvidenceBuffer();
 let recognizer: GestureRecognizer | null = null;
 let recognizerPromise: Promise<GestureRecognizer> | null = null;
 let stream: MediaStream | null = null;
@@ -92,6 +101,7 @@ let smoothedFps: number | null = null;
 let vlmQueue: Promise<void> = Promise.resolve();
 let vlmCallCount = 0;
 let analyzedFrameCount = 0;
+let frameCaptureIntervalId: number | null = null;
 let incidents = loadIncidents();
 
 renderIncidents();
@@ -100,6 +110,7 @@ void refreshIntelligenceStatus();
 startButton.addEventListener("click", () => void startMonitoring());
 stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"));
 incidentList.addEventListener("click", handleIncidentAction);
+evidenceConsent.addEventListener("change", handleEvidenceConsentChange);
 
 async function loadRecognizer(): Promise<GestureRecognizer> {
   if (recognizer) return recognizer;
@@ -168,6 +179,7 @@ async function startMonitoring(): Promise<void> {
     recognitionPipeline.reset();
     resetMetrics();
     updateRunningUi();
+    if (evidenceConsent.checked) startFrameCapture();
     animationFrameId = requestAnimationFrame(inferenceLoop);
   } catch (error) {
     if (generation !== monitoringGeneration) return;
@@ -212,6 +224,7 @@ function processRecognition(result: GestureRecognizerResult, timestampMs: number
   updateRecognitionUi(processed);
   if (processed.confirmedNow) {
     const incident = createIncident();
+    if (evidenceConsent.checked) startIncidentEvidence(incident.id);
     queueIncidentAnalysis(incident.id);
   }
 }
@@ -341,6 +354,16 @@ function handleIncidentAction(event: Event): void {
   if (!button) return;
   const id = button.dataset.incidentId;
   const action = button.dataset.action;
+  if (id && action === "delete-evidence") {
+    frameEvidenceBuffer.deleteIncident(id);
+    incidents = incidents.map((incident) => incident.id === id
+      ? { ...incident, evidence: deletedEvidence("Deleted by operator") }
+      : incident);
+    updateBufferDiagnostic();
+    saveIncidents();
+    renderIncidents();
+    return;
+  }
   incidents = incidents.map((incident) => {
     if (incident.id !== id) return incident;
     if (action === "acknowledge" && incident.status === "new") {
@@ -381,12 +404,133 @@ function renderIncidents(): void {
           <div><span>Dispatch</span><strong>Simulated only</strong></div>
         </div>
         ${renderIncidentIntelligence(incident.intelligence)}
+        ${renderIncidentEvidence(incident)}
         <div class="incident-actions">
           <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
           <button type="button" data-action="resolve" data-incident-id="${escapeHtml(incident.id)}" ${incident.status === "resolved" ? "disabled" : ""}>Resolve</button>
         </div>
       </article>`;
   }).join("");
+}
+
+function renderIncidentEvidence(incident: Incident): string {
+  const evidence = incident.evidence;
+  if (!evidence) return "";
+  if (evidence.state === "deleted") {
+    return `
+      <section class="evidence-block deleted">
+        <div class="evidence-heading"><strong>Timestamped still-frame evidence</strong><span>Deleted</span></div>
+        <p>${escapeHtml(evidence.note ?? "Temporary frames are no longer available.")}</p>
+      </section>`;
+  }
+
+  const frames = selectEvidencePreviewFrames(frameEvidenceBuffer.getFrames(incident.id));
+  const gallery = frames.length > 0
+    ? `<div class="evidence-gallery">${frames.map((frame, index) => `
+        <figure>
+          <img src="data:image/jpeg;base64,${frame.imageBase64}" alt="Timestamped incident frame ${index + 1}" />
+          <figcaption>${escapeHtml(new Date(frame.capturedAt).toLocaleTimeString())}</figcaption>
+          <a download="silentsos-${escapeHtml(incident.id)}-${index + 1}.jpg" href="data:image/jpeg;base64,${frame.imageBase64}">Download frame</a>
+        </figure>`).join("")}</div>`
+    : "";
+  const durationSeconds = (evidence.durationMs / 1_000).toFixed(1);
+  const memoryKilobytes = Math.round(evidence.byteSize / 1_024);
+  return `
+    <section class="evidence-block ${escapeHtml(evidence.state)}">
+      <div class="evidence-heading"><strong>Timestamped still-frame evidence</strong><span>${escapeHtml(evidence.state)}</span></div>
+      <p>Fallback evidence only — this is not recorded video. ${evidence.frameCount} frames · ${durationSeconds} s available · approximately ${memoryKilobytes} KB.</p>
+      ${evidence.note ? `<p>${escapeHtml(evidence.note)}</p>` : ""}
+      ${gallery}
+      <button type="button" data-action="delete-evidence" data-incident-id="${escapeHtml(incident.id)}">Delete temporary frames</button>
+    </section>`;
+}
+
+function handleEvidenceConsentChange(): void {
+  if (evidenceConsent.checked && isMonitoring) {
+    startFrameCapture();
+  } else if (!evidenceConsent.checked) {
+    clearAllFrameEvidence("Consent disabled; temporary frames cleared");
+  }
+}
+
+function startFrameCapture(): void {
+  if (frameCaptureIntervalId !== null) return;
+  captureEvidenceFrame();
+  frameCaptureIntervalId = window.setInterval(captureEvidenceFrame, 1_000);
+}
+
+function captureEvidenceFrame(): void {
+  if (!isMonitoring || !evidenceConsent.checked) return;
+  try {
+    const imageBase64 = captureAnalysisFrame(video);
+    const update = frameEvidenceBuffer.addFrame({
+      capturedAt: Date.now(),
+      imageBase64,
+      byteSize: estimateBase64Bytes(imageBase64),
+    });
+    if (update.completedIncidentIds.length > 0 || update.expiredIncidentIds.length > 0) {
+      incidents = incidents.map((incident) => {
+        if (update.completedIncidentIds.includes(incident.id)) {
+          return { ...incident, evidence: frameEvidenceBuffer.getMetadata(incident.id) };
+        }
+        if (update.expiredIncidentIds.includes(incident.id)) {
+          return { ...incident, evidence: deletedEvidence("Automatically cleared after retention limit") };
+        }
+        return incident;
+      });
+      saveIncidents();
+      renderIncidents();
+    }
+    updateBufferDiagnostic();
+  } catch {
+    // Frame evidence is optional and must not affect monitoring or incidents.
+  }
+}
+
+function startIncidentEvidence(incidentId: string): void {
+  const evictedIds = frameEvidenceBuffer.startIncident(incidentId, Date.now());
+  incidents = incidents.map((incident) => {
+    if (incident.id === incidentId) {
+      return { ...incident, evidence: frameEvidenceBuffer.getMetadata(incidentId) };
+    }
+    if (evictedIds.includes(incident.id)) {
+      return { ...incident, evidence: deletedEvidence("Automatically cleared to enforce memory limit") };
+    }
+    return incident;
+  });
+  saveIncidents();
+  renderIncidents();
+  updateBufferDiagnostic();
+}
+
+function clearAllFrameEvidence(note: string): void {
+  if (frameCaptureIntervalId !== null) window.clearInterval(frameCaptureIntervalId);
+  frameCaptureIntervalId = null;
+  const clearedIds = frameEvidenceBuffer.clearAll();
+  if (clearedIds.length > 0) {
+    incidents = incidents.map((incident) => clearedIds.includes(incident.id)
+      ? { ...incident, evidence: deletedEvidence(note) }
+      : incident);
+    saveIncidents();
+    renderIncidents();
+  }
+  updateBufferDiagnostic();
+}
+
+function updateBufferDiagnostic(): void {
+  const stats = frameEvidenceBuffer.getBufferStats();
+  diagnosticBuffer.textContent = evidenceConsent.checked
+    ? `${(stats.durationMs / 1_000).toFixed(1)} s · ${Math.round(stats.byteSize / 1_024)} KB · ${stats.frameCount} rolling frames`
+    : "Disabled";
+}
+
+function deletedEvidence(note: string): EvidenceMetadata {
+  return { state: "deleted", frameCount: 0, durationMs: 0, byteSize: 0, complete: false, note };
+}
+
+function estimateBase64Bytes(value: string): number {
+  const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor(value.length * 3 / 4) - padding);
 }
 
 function renderIncidentIntelligence(intelligence: IncidentIntelligence | undefined): string {
@@ -433,6 +577,7 @@ function stopMonitoring(label: string): void {
   isMonitoring = false;
   if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
   animationFrameId = null;
+  clearAllFrameEvidence("Monitoring stopped; temporary frames cleared");
   stopMediaTracks();
   video.srcObject = null;
   recognitionPipeline.reset();
@@ -527,7 +672,10 @@ function loadIncidents(): Incident[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isIncident).slice(0, 20);
+    return parsed.filter(isIncident).slice(0, 20).map((incident) =>
+      incident.evidence && incident.evidence.state !== "deleted"
+        ? { ...incident, evidence: deletedEvidence("Temporary frames were cleared when the page reloaded") }
+        : incident);
   } catch {
     return [];
   }

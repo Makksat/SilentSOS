@@ -15,6 +15,8 @@ Open the printed `http://127.0.0.1:5173` URL, select **Start monitoring**, allow
 
 When local Ollama is running with `qwen3.5:0.8b` or `qwen3-vl:2b-instruct`, SilentSOS analyzes one resized confirmation frame through the narrow `/api/vlm/analyze` development route. The alert is created first and remains fully operational when Ollama is stopped or unavailable. Images are never sent to a cloud service or persisted.
 
+Optional incident evidence is disabled by default. When explicitly enabled, the browser keeps a bounded 1 FPS still-frame buffer in memory and shows available pre/post-event frames. This is a timestamped frame fallback, not recorded video; it requests no microphone and clears frames on deletion, consent withdrawal, monitoring stop, reload, retention expiry, or capacity eviction.
+
 ## Verify
 
 ```bash
@@ -22,6 +24,8 @@ npm test
 npm run build
 npm run preview
 ```
+
+The local VLM gateway is available with `npm run dev`. `npm run preview` verifies the static production build only and reports local intelligence as unavailable.
 
 ### Physical camera check
 
@@ -31,9 +35,11 @@ npm run preview
 4. Confirm exactly one simulated incident appears after 5.0 seconds of validated evidence. Brief confidence drops may pause the evidence timer, so wall time can be slightly longer.
 5. Keep holding the gesture and confirm no duplicate appears. Lower the hand for at least 500 ms, then repeat to confirm rearming.
 6. Show a closed fist during a new validation and confirm progress resets with `conflicting-gesture`. Use **Acknowledge**, **Resolve**, and **Stop**; confirm the status updates and camera indicator turns off.
+7. With Ollama running, confirm the incident moves through **Pending**, **Analyzing**, then **Completed**, and displays a real model name, latency, token counts, and one analyzed frame. Repeat with Ollama stopped and confirm the incident still appears immediately with **Unavailable** intelligence.
+8. Optionally enable still-frame evidence before monitoring. After an incident, wait 15 seconds and confirm the gallery is explicitly labeled as still frames—not video—then test frame download and deletion. Confirm disabling consent or stopping monitoring clears temporary frames.
 
 This procedure requires a person and physical webcam. Automated tests do not claim to validate camera hardware or measured inference performance.
 
-The model and WebAssembly runtime are served from `public/models` and `public/wasm`; no runtime CDN is used. Video is processed in the browser and is never recorded, uploaded, or stored. Only simulated incident metadata is kept in `localStorage`.
+The model and WebAssembly runtime are served from `public/models` and `public/wasm`; no runtime CDN is used. Video is processed in the browser and is never uploaded or continuously recorded. Optional still-frame evidence remains memory-only. Only simulated incident metadata and AI-generated text observations are kept in `localStorage`.
 
 This hackathon prototype is not a certified emergency detection system and never contacts real emergency services.
