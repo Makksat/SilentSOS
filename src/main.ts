@@ -175,9 +175,6 @@ async function startMonitoring(): Promise<void> {
       throw new Error("This browser does not support webcam access.");
     }
 
-    const loadedRecognizer = await loadRecognizer();
-    if (generation !== monitoringGeneration) return;
-
     const cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
@@ -192,7 +189,6 @@ async function startMonitoring(): Promise<void> {
       return;
     }
 
-    recognizer = loadedRecognizer;
     stream = cameraStream;
     stream.getVideoTracks().forEach((track) => {
       track.addEventListener("ended", handleCameraEnded, { once: true });
@@ -203,15 +199,19 @@ async function startMonitoring(): Promise<void> {
     isMonitoring = true;
     recognitionPipeline.reset();
     resetMetrics();
-    updateRunningUi();
+    updateCameraReadyUi();
     if (evidenceConsent.checked) startFrameCapture();
+
+    const loadedRecognizer = await loadRecognizer();
+    if (generation !== monitoringGeneration) return;
+    recognizer = loadedRecognizer;
+    updateRunningUi();
     animationFrameId = requestAnimationFrame(inferenceLoop);
   } catch (error) {
     if (generation !== monitoringGeneration) return;
-    stopMediaTracks();
     const message = describeStartupError(error);
     showError(message);
-    updateStoppedUi("Unable to start");
+    stopMonitoring("Unable to start");
   }
 }
 
@@ -802,8 +802,20 @@ function setLoadingState(): void {
   startButton.disabled = true;
   stopButton.disabled = false;
   cameraBadge.textContent = "Starting…";
-  systemLabel.textContent = "Loading local model";
+  systemLabel.textContent = "Requesting camera";
   systemPill.className = "system-pill loading";
+}
+
+function updateCameraReadyUi(): void {
+  startButton.disabled = true;
+  stopButton.disabled = false;
+  cameraBadge.textContent = "Live";
+  cameraBadge.className = "badge live";
+  videoPlaceholder.hidden = true;
+  systemLabel.textContent = "Loading local recognition";
+  systemPill.className = "system-pill loading";
+  recognitionBadge.textContent = "Loading";
+  recognitionBadge.className = "badge neutral";
 }
 
 function updateRunningUi(): void {
