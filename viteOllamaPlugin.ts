@@ -24,9 +24,14 @@ const temporalObservationSchema = {
     before: { type: "string", maxLength: 240 },
     during: { type: "string", maxLength: 240 },
     after: { type: "string", maxLength: 240 },
-    limitations: { type: "array", items: { type: "string", maxLength: 180 }, maxItems: 4 },
+    observations: { type: "array", items: { type: "string", maxLength: 180 }, minItems: 1, maxItems: 5 },
+    potential_concerns: { type: "array", items: { type: "string", maxLength: 180 }, minItems: 1, maxItems: 3 },
+    alternative_explanations: { type: "array", items: { type: "string", maxLength: 180 }, minItems: 1, maxItems: 3 },
+    suggested_operator_action: { type: "string", maxLength: 240 },
+    uncertainty: { type: "string", maxLength: 240 },
+    evidence_limitations: { type: "array", items: { type: "string", maxLength: 180 }, minItems: 1, maxItems: 4 },
   },
-  required: ["summary", "before", "during", "after", "limitations"],
+  required: ["summary", "before", "during", "after", "observations", "potential_concerns", "alternative_explanations", "suggested_operator_action", "uncertainty", "evidence_limitations"],
   additionalProperties: false,
 };
 
@@ -41,7 +46,12 @@ interface TemporalObservations {
   before: string;
   during: string;
   after: string;
-  limitations: string[];
+  observations: string[];
+  potential_concerns: string[];
+  alternative_explanations: string[];
+  suggested_operator_action: string;
+  uncertainty: string;
+  evidence_limitations: string[];
 }
 
 interface LocalRequest {
@@ -219,10 +229,10 @@ async function analyzeTemporalImages(
       think: false,
       format: temporalObservationSchema,
       keep_alive: "5m",
-      options: { temperature: 0, num_predict: 240 },
+      options: { temperature: 0, num_predict: 420 },
       messages: [{
         role: "user",
-        content: `These ${frames.length} images are sparse chronological samples, not continuous video.\n${timestampGuide}\nCompare only visible changes between sampled frames. Do not call a raised hand waving unless its position visibly changes across samples. Use cautious wording for contact, such as a hand appearing to contact or hold clothing. Do not state demographics, identity, emotion, intent, medical condition, danger, assault, crime, or urgency. Return a short incident summary plus before, during, after, and limitations. Explicitly acknowledge unseen intervals.`,
+        content: `These ${frames.length} images are sparse chronological samples, not continuous video.\n${timestampGuide}\nReport confirmed visible evidence separately from cautious advisory context. Compare only visible changes between sampled frames. Do not call a raised hand waving unless its position visibly changes across samples. Describe contact as appearing to contact or hold; never invent its purpose. Do not state demographics, identity, emotion, intent, medical condition, danger, assault, crime, or urgency. Every field must be meaningful: use explicit text such as "Not visible in the sampled frames" instead of empty values. Potential concerns must be grounded in observations, alternative explanations must remain plausible, and suggested_operator_action must request discreet human verification rather than dispatch. Explicitly acknowledge uncertainty and unseen intervals.`,
         images: frames.map((frame) => frame.imageBase64),
       }],
     }),
@@ -235,7 +245,7 @@ async function analyzeTemporalImages(
     prompt_eval_count?: number;
     eval_count?: number;
   };
-  const observations = validateTemporalObservations(JSON.parse(payload.message?.content ?? ""));
+  const observations = validateTemporalObservations(parseModelJson(payload.message?.content));
   return {
     model: payload.model ?? model,
     observations,
@@ -256,7 +266,8 @@ function validateObservations(value: unknown): Observations {
     typeof candidate.summary !== "string" ||
     candidate.summary.length > 300 ||
     !isShortStringArray(candidate.visibleActions) ||
-    !isShortStringArray(candidate.limitations)
+    !isShortStringArray(candidate.limitations) ||
+    /\b(waving|adjusting|walking|running|race|ethnicity|caucasian|hispanic)\b/i.test(JSON.stringify(candidate))
   ) {
     throw new Error("Ollama response failed runtime validation");
   }
@@ -271,11 +282,17 @@ function validateTemporalObservations(value: unknown): TemporalObservations {
   if (!value || typeof value !== "object") throw new Error("Malformed temporal Ollama JSON response");
   const candidate = value as Partial<TemporalObservations>;
   if (
-    typeof candidate.summary !== "string" || candidate.summary.length > 300 ||
-    typeof candidate.before !== "string" || candidate.before.length > 240 ||
-    typeof candidate.during !== "string" || candidate.during.length > 240 ||
-    typeof candidate.after !== "string" || candidate.after.length > 240 ||
-    !isShortStringArray(candidate.limitations)
+    !isMeaningfulString(candidate.summary, 300) ||
+    !isMeaningfulString(candidate.before, 240) ||
+    !isMeaningfulString(candidate.during, 240) ||
+    !isMeaningfulString(candidate.after, 240) ||
+    !isNonEmptyShortStringArray(candidate.observations, 5) ||
+    !isNonEmptyShortStringArray(candidate.potential_concerns, 3) ||
+    !isNonEmptyShortStringArray(candidate.alternative_explanations, 3) ||
+    !isMeaningfulString(candidate.suggested_operator_action, 240) ||
+    !isMeaningfulString(candidate.uncertainty, 240) ||
+    !isNonEmptyShortStringArray(candidate.evidence_limitations, 4) ||
+    containsProhibitedDemographic(JSON.stringify(candidate))
   ) {
     throw new Error("Temporal Ollama response failed runtime validation");
   }
@@ -284,14 +301,40 @@ function validateTemporalObservations(value: unknown): TemporalObservations {
     before: candidate.before,
     during: candidate.during,
     after: candidate.after,
-    limitations: candidate.limitations,
+    observations: candidate.observations,
+    potential_concerns: candidate.potential_concerns,
+    alternative_explanations: candidate.alternative_explanations,
+    suggested_operator_action: candidate.suggested_operator_action,
+    uncertainty: candidate.uncertainty,
+    evidence_limitations: candidate.evidence_limitations,
   };
+}
+
+function parseModelJson(content: string | undefined): unknown {
+  try {
+    return JSON.parse(content ?? "");
+  } catch {
+    throw new Error("Local model returned malformed JSON");
+  }
 }
 
 function isShortStringArray(value: unknown): value is string[] {
   return Array.isArray(value) &&
     value.length <= 3 &&
     value.every((item) => typeof item === "string" && item.length <= 180);
+}
+
+function isNonEmptyShortStringArray(value: unknown, maximumItems: number): value is string[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= maximumItems &&
+    value.every((item) => isMeaningfulString(item, 180));
+}
+
+function isMeaningfulString(value: unknown, maximumLength: number): value is string {
+  return typeof value === "string" && value.trim().length >= 3 && value.length <= maximumLength;
+}
+
+function containsProhibitedDemographic(value: string): boolean {
+  return /\b(?:person|individual|subject|they|he|she)\s+(?:is|appears|looks)\s+(?:to be\s+)?(?:a\s+)?(?:caucasian|hispanic|male|female|boy|girl)\b/i.test(value);
 }
 
 function validateImageBody(value: unknown): string {

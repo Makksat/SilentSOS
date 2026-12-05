@@ -763,7 +763,12 @@ function renderTemporalIntelligence(
         <li><strong>During:</strong> ${escapeHtml(observations.during)}</li>
         <li><strong>After:</strong> ${escapeHtml(observations.after)}</li>
       </ul>
-      <p class="intelligence-limit">Limitations: ${escapeHtml(observations.limitations.join(" · "))}</p>
+      <p><strong>Observations:</strong> ${escapeHtml(observations.observations.join(" · "))}</p>
+      <p><strong>Potential concerns:</strong> ${escapeHtml(observations.potential_concerns.join(" · "))}</p>
+      <p><strong>Alternative explanations:</strong> ${escapeHtml(observations.alternative_explanations.join(" · "))}</p>
+      <p><strong>Suggested check-in:</strong> ${escapeHtml(observations.suggested_operator_action)}</p>
+      <p><strong>Uncertainty:</strong> ${escapeHtml(observations.uncertainty)}</p>
+      <p class="intelligence-limit">Evidence limitations: ${escapeHtml(observations.evidence_limitations.join(" · "))}</p>
       <small>${escapeHtml(intelligence.model ?? "local model")} · ${(metrics.wallTimeMs / 1_000).toFixed(1)} s · ${metrics.promptTokens ?? "?"} in · ${metrics.outputTokens ?? "?"} out · ${metrics.analyzedFrames} sampled frames</small>
       <small>Sparse sampled frames only; unseen intervals were not analyzed.</small>
     </section>`;

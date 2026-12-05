@@ -22,3 +22,12 @@ Reproduce while the SilentSOS dev server and Ollama are running:
 ```bash
 node scripts/benchmark-temporal.mjs /path/to/384px-image.jpg http://127.0.0.1:5173
 ```
+
+## Final strict-schema comparison
+
+The release output contract was expanded to require observations, evidence-grounded concerns, alternative explanations, suggested human verification, uncertainty, and evidence limitations. On the same three identical landscape frames:
+
+- `qwen3.5:0.8b` produced malformed JSON at the old 240-token cap. One bounded retry at 420 tokens produced output that failed semantic validation.
+- `qwen3-vl:2b-instruct` took 168.639 seconds, used 3,251 prompt tokens and the full 420 output-token cap, and still returned truncated invalid JSON.
+
+The 2B model was therefore not selected. The release keeps `qwen3.5:0.8b` for its earlier validated bounded reports and lower CPU cost, while failing closed when the stricter contextual report cannot be completed reliably. This controlled landscape comparison does not establish accuracy on human interactions.

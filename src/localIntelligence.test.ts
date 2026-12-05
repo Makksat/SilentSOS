@@ -36,6 +36,21 @@ describe("local intelligence response validation", () => {
       observations: { summary: "visible", visibleActions: "none", limitations: [] },
       metrics: {},
     })).toThrow();
+    expect(() => validateIntelligenceResult({
+      model: "qwen3.5:0.8b",
+      observations: {
+        summary: "A person is waving.",
+        visibleActions: ["The person is adjusting clothing."],
+        limitations: ["One frame."],
+      },
+      metrics: {
+        wallTimeMs: 1,
+        ollamaTotalMs: 1,
+        promptTokens: 1,
+        outputTokens: 1,
+        analyzedFrames: 1,
+      },
+    })).toThrow();
   });
 
   it("reports an unavailable local model without retrying or blocking", async () => {
@@ -58,7 +73,12 @@ describe("local intelligence response validation", () => {
         before: "The hand is lower in the first sampled frame.",
         during: "An open palm is visible near confirmation.",
         after: "The hand remains visible in the final sampled frame.",
-        limitations: ["Only five sparse frames were analyzed."],
+        observations: ["An open palm is visible near confirmation."],
+        potential_concerns: ["The assistance gesture may warrant an operator check-in."],
+        alternative_explanations: ["The raised hand may also be an ordinary static pose."],
+        suggested_operator_action: "Discreetly verify whether assistance is requested.",
+        uncertainty: "The reason for the gesture cannot be established visually.",
+        evidence_limitations: ["Only five sparse frames were analyzed."],
       },
       metrics: {
         wallTimeMs: 9_000,
@@ -72,6 +92,10 @@ describe("local intelligence response validation", () => {
     expect(() => validateTemporalIntelligenceResult({
       ...result,
       metrics: { ...result.metrics, analyzedFrames: 6 },
+    })).toThrow();
+    expect(() => validateTemporalIntelligenceResult({
+      ...result,
+      observations: { ...result.observations, before: "" },
     })).toThrow();
   });
 });

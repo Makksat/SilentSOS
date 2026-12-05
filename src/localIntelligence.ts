@@ -30,7 +30,12 @@ export interface TemporalObservations {
   before: string;
   during: string;
   after: string;
-  limitations: string[];
+  observations: string[];
+  potential_concerns: string[];
+  alternative_explanations: string[];
+  suggested_operator_action: string;
+  uncertainty: string;
+  evidence_limitations: string[];
 }
 
 export interface TemporalIntelligenceResult {
@@ -168,23 +173,37 @@ export class LocalIntelligenceError extends Error {
 function isObservations(value: unknown): value is VisualObservations {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<VisualObservations>;
-  return typeof candidate.summary === "string" &&
+  return isMeaningfulString(candidate.summary) &&
     isStringArray(candidate.visibleActions) &&
-    isStringArray(candidate.limitations);
+    isStringArray(candidate.limitations) &&
+    !/\b(waving|adjusting|walking|running|race|ethnicity|caucasian|hispanic)\b/i.test(JSON.stringify(candidate));
 }
 
 function isTemporalObservations(value: unknown): value is TemporalObservations {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<TemporalObservations>;
-  return typeof candidate.summary === "string" &&
-    typeof candidate.before === "string" &&
-    typeof candidate.during === "string" &&
-    typeof candidate.after === "string" &&
-    isStringArray(candidate.limitations);
+  return isMeaningfulString(candidate.summary) &&
+    isMeaningfulString(candidate.before) &&
+    isMeaningfulString(candidate.during) &&
+    isMeaningfulString(candidate.after) &&
+    isNonEmptyStringArray(candidate.observations) &&
+    isNonEmptyStringArray(candidate.potential_concerns) &&
+    isNonEmptyStringArray(candidate.alternative_explanations) &&
+    isMeaningfulString(candidate.suggested_operator_action) &&
+    isMeaningfulString(candidate.uncertainty) &&
+    isNonEmptyStringArray(candidate.evidence_limitations);
 }
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isNonEmptyStringArray(value: unknown): value is string[] {
+  return isStringArray(value) && value.length > 0 && value.every(isMeaningfulString);
+}
+
+function isMeaningfulString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length >= 3;
 }
 
 function isMetrics(value: unknown): value is IntelligenceMetrics {
