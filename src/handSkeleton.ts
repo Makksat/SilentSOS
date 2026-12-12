@@ -87,7 +87,13 @@ export function drawHandSkeleton(
   const context = canvas.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, width, height);
-  if (!landmarks || landmarks.length < 21) return;
+  if (!landmarks || landmarks.length < 21) {
+    // Hide the layer too: Firefox was seen keeping the last skeleton on screen
+    // after clearRect alone, while every new result said "No detection".
+    canvas.style.visibility = "hidden";
+    return;
+  }
+  canvas.style.visibility = "visible";
 
   const rect = containedVideoRect(video.videoWidth, video.videoHeight, width, height);
   const points = toCanvasPoints(landmarks, rect);
