@@ -213,3 +213,12 @@ def test_read_wav_handles_extensible_and_float(tmp_path):
     (tmp_path / "bad.wav").write_bytes(b"not audio")
     with pytest.raises(ValueError):
         read_wav(tmp_path / "bad.wav")
+
+
+def test_stale_thread_cannot_refill_events_after_stop():
+    mon = AudioMonitor(lambda: None, scream_classifier)
+    event = type("E", (), {"to_dict": lambda self: {"group": "scream", "tMs": 1}})()
+    old_generation = mon._generation
+    mon.stop()
+    mon._record(event, old_generation)
+    assert mon.snapshot()["recentEvents"] == []

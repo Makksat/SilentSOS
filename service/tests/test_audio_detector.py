@@ -140,7 +140,7 @@ def test_events_carry_no_audio():
     det = AudioEventDetector(clf, DetectorConfig(min_windows=1))
     (event, *_) = feed(det, 2.0)
     payload = event.to_dict()
-    assert set(payload) == {"group", "score", "tMs", "windows", "label"}
+    assert set(payload) == {"group", "score", "tMs", "windows", "label", "seq"}
     assert all(isinstance(v, (str, int, float)) for v in payload.values())
 
 
@@ -174,3 +174,11 @@ def test_score_snapshot_reports_latest_group_scores():
     feed(det, 1.0)
     assert det.latest_scores["glass"] == pytest.approx(0.3)
     assert set(det.latest_scores) == set(EVENT_GROUPS)
+
+
+def test_events_in_the_same_window_get_distinct_increasing_seq():
+    clf = FakeClassifier(lambda i: {"Gunshot, gunfire": 0.9, "Screaming": 0.9})
+    det = AudioEventDetector(clf, DetectorConfig(min_windows=1))
+    events = feed(det, 1.0)
+    assert {e.group for e in events} == {"gunshot", "scream"}
+    assert events[0].t_ms == events[1].t_ms and events[0].seq < events[1].seq

@@ -49,7 +49,7 @@ class AudioMonitor:
             self.detector = AudioEventDetector(self._classifier, self._config, input_rate=source.rate)
             self._generation += 1
             self._running = True
-            self._thread = threading.Thread(target=self._loop, args=(self._generation, source),
+            self._thread = threading.Thread(target=self._loop, args=(self._generation, source, self.detector),
                                             name="audio", daemon=True)
             self._thread.start()
 
@@ -71,7 +71,7 @@ class AudioMonitor:
             self.detector.latest_scores = {g: 0.0 for g in EVENT_GROUPS}
             self._events.clear()
 
-    def _loop(self, generation: int, source) -> None:
+    def _loop(self, generation: int, source, detector: AudioEventDetector) -> None:
         while self._running and self._generation == generation:
             try:
                 item = source.read()
@@ -84,15 +84,17 @@ class AudioMonitor:
             chunk, t_ms = item
             if chunk.size == 0:
                 continue
-            for event in self.detector.push(chunk, t_ms):
+            for event in detector.push(chunk, t_ms):
                 log.info("audio event (advisory): %s %.2f", event.group, event.score)
-                self._record(event)
+                self._record(event, generation)
         with self._lock:
             if self._generation == generation:
                 self._running = False
 
-    def _record(self, event) -> None:
+    def _record(self, event, generation: Optional[int] = None) -> None:
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return  # a thread that outlived stop() must not refill cleared state
             self._events.append(event.to_dict())
 
     def snapshot(self) -> dict:

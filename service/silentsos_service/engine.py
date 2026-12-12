@@ -153,8 +153,9 @@ class Engine:
             self._running = True
             self._thread = threading.Thread(target=self._loop, args=(self._generation,), name="engine", daemon=True)
             self._thread.start()
-        if self._audio is not None:
-            self._audio.start()  # never raises; failures show up in its snapshot
+            if self._audio is not None:
+                # Inside the lock so a concurrent stop() cannot run before it and leave the mic open.
+                self._audio.start()  # never raises; failures show up in its snapshot
         self._emit({"type": "status", **self.status()})
 
     def stop(self, reason: str = "Monitoring stopped", generation: Optional[int] = None) -> None:

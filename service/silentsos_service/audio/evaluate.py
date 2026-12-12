@@ -168,9 +168,11 @@ def evaluate_split(clips: List[Clip], cache: Dict[str, np.ndarray], data: Path, 
                    min_windows) -> dict:
     """Clip-level recall/precision per group and false alarms per hour of negative audio."""
     cfg = DetectorConfig(thresholds=dict(thresholds), min_windows=min_windows)
-    per_group = {g: {"pos_clips": 0, "tp_clips": 0, "fp_events": 0, "ambiguous_events": 0,
+    per_group = {g: {"pos_clips": 0, "tp_clips": 0, "tp_events": 0, "fp_events": 0, "ambiguous_events": 0,
                      "first_event_s": []} for g in EVENT_GROUPS}
     neg_seconds: Dict[str, float] = {}
+    # negative hours per group, without clips that legitimately sound like that group
+    neg_seconds_group: Dict[str, Dict[str, float]] = {g: {} for g in EVENT_GROUPS}
     fa_by_source: Dict[str, Dict[str, int]] = {}
     confusions: Dict[str, Dict[str, int]] = {}
     for clip in clips:
@@ -188,10 +190,15 @@ def evaluate_split(clips: List[Clip], cache: Dict[str, np.ndarray], data: Path, 
                 first = min(e["tMs"] for e in events if e["group"] == clip.target) / 1000
                 stats["first_event_s"].append(first)
         else:
-            neg_seconds[clip.source] = neg_seconds.get(clip.source, 0.0) + clip_seconds(len(scores))
+            secs = clip_seconds(len(scores))
+            neg_seconds[clip.source] = neg_seconds.get(clip.source, 0.0) + secs
+            for g in EVENT_GROUPS:
+                if g not in AMBIGUOUS.get(clip.category, set()):
+                    neg_seconds_group[g][clip.source] = neg_seconds_group[g].get(clip.source, 0.0) + secs
         for e in events:
             g = e["group"]
             if g == clip.target:
+                per_group[g]["tp_events"] += 1
                 continue
             if g in AMBIGUOUS.get(clip.category, set()):
                 per_group[g]["ambiguous_events"] += 1
@@ -207,18 +214,22 @@ def evaluate_split(clips: List[Clip], cache: Dict[str, np.ndarray], data: Path, 
            "negative_hours_by_source": {k: round(v / 3600, 3) for k, v in neg_seconds.items()}, "groups": {}}
     for g, s in per_group.items():
         fa = sum(src.get(g, 0) for src in fa_by_source.values())
+        g_hours = sum(neg_seconds_group[g].values()) / 3600
         fl = s["first_event_s"]
         out["groups"][g] = {
             "threshold": thresholds[g],
             "positive_clips": s["pos_clips"],
             "recall": round(s["tp_clips"] / s["pos_clips"], 4) if s["pos_clips"] else None,
-            "precision": round(s["tp_clips"] / (s["tp_clips"] + s["fp_events"]), 4)
-            if (s["tp_clips"] + s["fp_events"]) else None,
+            # event-level: events of this group on its own positive clips vs on any other clip
+            "precision": round(s["tp_events"] / (s["tp_events"] + s["fp_events"]), 4)
+            if (s["tp_events"] + s["fp_events"]) else None,
+            "true_events": s["tp_events"],
             "false_events_any_clip": s["fp_events"],
-            "false_alarms_per_hour_on_negatives": round(fa / neg_hours, 3) if neg_hours else None,
+            "negative_hours_for_group": round(g_hours, 3),
+            "false_alarms_per_hour_on_negatives": round(fa / g_hours, 3) if g_hours else None,
             "false_alarms_per_hour_by_source": {
-                src: round(cnt.get(g, 0) / (neg_seconds[src] / 3600), 3) for src, cnt in fa_by_source.items()
-                if cnt.get(g) and neg_seconds.get(src)},
+                src: round(cnt.get(g, 0) / (neg_seconds_group[g][src] / 3600), 3) for src, cnt in fa_by_source.items()
+                if cnt.get(g) and neg_seconds_group[g].get(src)},
             "ambiguous_events": s["ambiguous_events"],
             "time_to_first_event_s_p50": round(float(np.median(fl)), 3) if fl else None,
             "top_confusions": dict(sorted(confusions.get(g, {}).items(), key=lambda kv: -kv[1])[:5]),

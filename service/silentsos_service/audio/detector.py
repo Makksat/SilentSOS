@@ -8,6 +8,7 @@ needs the score to drop below threshold (release) before the same group fires ag
 
 from __future__ import annotations
 
+import itertools
 import logging
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Union
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 Classifier = Callable[[np.ndarray, int], Mapping[str, float]]
 
 WINDOW_S = 0.975  # YAMNet's input length
+_EVENT_SEQ = itertools.count(1)  # process-wide, so consumers can de-duplicate events
 DEFAULT_THRESHOLDS: Dict[str, float] = {group: 0.5 for group in EVENT_GROUPS}
 # Impulsive sounds (shot, glass, impact) and short screams often fill one window only;
 # crying is sustained, so it needs two consecutive windows.
@@ -52,10 +54,11 @@ class AudioEvent:
     t_ms: float  # monotonic time of the end of the window that confirmed it
     windows: int
     label: str  # strongest member label, e.g. "Shatter"
+    seq: int = 0  # unique, increasing; several groups can fire in the same window (same t_ms)
 
     def to_dict(self) -> dict:
         return {"group": self.group, "score": round(self.score, 4), "tMs": self.t_ms,
-                "windows": self.windows, "label": self.label}
+                "windows": self.windows, "label": self.label, "seq": self.seq}
 
 
 @dataclass
@@ -153,5 +156,5 @@ class AudioEventDetector:
             self._last_event_ms[group] = t_ms
             self.stats.events += 1
             out.append(AudioEvent(group, self._streak_max[group], t_ms, self._streak[group],
-                                  top_label(label_scores, group)))
+                                  top_label(label_scores, group), next(_EVENT_SEQ)))
         return out

@@ -74,10 +74,12 @@
         "positive_clips": 155,
         "recall": 0.4516,
         "precision": 0.875,
+        "true_events": 70,
         "false_events_any_clip": 10,
-        "false_alarms_per_hour_on_negatives": 1.801,
+        "negative_hours_for_group": 4.398,
+        "false_alarms_per_hour_on_negatives": 1.819,
         "false_alarms_per_hour_by_source": {
-          "esc50": 7.692
+          "esc50": 8.027
         },
         "ambiguous_events": 19,
         "time_to_first_event_s_p50": 0.975,
@@ -94,7 +96,9 @@
         "positive_clips": 16,
         "recall": 0.8125,
         "precision": 0.619,
+        "true_events": 13,
         "false_events_any_clip": 8,
+        "negative_hours_for_group": 4.442,
         "false_alarms_per_hour_on_negatives": 1.576,
         "false_alarms_per_hour_by_source": {
           "esc50": 6.731
@@ -113,10 +117,12 @@
         "positive_clips": 0,
         "recall": null,
         "precision": 0.0,
+        "true_events": 0,
         "false_events_any_clip": 23,
-        "false_alarms_per_hour_on_negatives": 1.351,
+        "negative_hours_for_group": 4.42,
+        "false_alarms_per_hour_on_negatives": 1.357,
         "false_alarms_per_hour_by_source": {
-          "esc50": 5.769
+          "esc50": 5.892
         },
         "ambiguous_events": 0,
         "time_to_first_event_s_p50": null,
@@ -133,12 +139,14 @@
         "positive_clips": 26,
         "recall": 0.7308,
         "precision": 0.6129,
+        "true_events": 19,
         "false_events_any_clip": 12,
-        "false_alarms_per_hour_on_negatives": 1.126,
+        "negative_hours_for_group": 4.356,
+        "false_alarms_per_hour_on_negatives": 1.148,
         "false_alarms_per_hour_by_source": {
           "esc50": 2.885,
-          "us8k": 2.111,
-          "nonspeech7k": 5.519
+          "us8k": 2.256,
+          "nonspeech7k": 7.923
         },
         "ambiguous_events": 1,
         "time_to_first_event_s_p50": 0.975,
@@ -155,7 +163,9 @@
         "positive_clips": 99,
         "recall": 0.7374,
         "precision": 0.8588,
+        "true_events": 73,
         "false_events_any_clip": 12,
+        "negative_hours_for_group": 4.442,
         "false_alarms_per_hour_on_negatives": 2.477,
         "false_alarms_per_hour_by_source": {
           "esc50": 4.808,
@@ -187,10 +197,12 @@
         "positive_clips": 155,
         "recall": 0.8774,
         "precision": 0.8774,
+        "true_events": 136,
         "false_events_any_clip": 19,
-        "false_alarms_per_hour_on_negatives": 3.827,
+        "negative_hours_for_group": 4.398,
+        "false_alarms_per_hour_on_negatives": 3.865,
         "false_alarms_per_hour_by_source": {
-          "esc50": 16.346
+          "esc50": 17.057
         },
         "ambiguous_events": 20,
         "time_to_first_event_s_p50": 0.975,
@@ -207,7 +219,9 @@
         "positive_clips": 16,
         "recall": 0.6875,
         "precision": 0.9167,
+        "true_events": 11,
         "false_events_any_clip": 1,
+        "negative_hours_for_group": 4.442,
         "false_alarms_per_hour_on_negatives": 0.225,
         "false_alarms_per_hour_by_source": {
           "esc50": 0.962
@@ -223,7 +237,9 @@
         "positive_clips": 0,
         "recall": null,
         "precision": 0.0,
+        "true_events": 0,
         "false_events_any_clip": 11,
+        "negative_hours_for_group": 4.42,
         "false_alarms_per_hour_on_negatives": 0.0,
         "false_alarms_per_hour_by_source": {},
         "ambiguous_events": 0,
@@ -238,8 +254,10 @@
         "positive_clips": 26,
         "recall": 0.2308,
         "precision": 0.75,
+        "true_events": 6,
         "false_events_any_clip": 2,
-        "false_alarms_per_hour_on_negatives": 0.225,
+        "negative_hours_for_group": 4.356,
+        "false_alarms_per_hour_on_negatives": 0.23,
         "false_alarms_per_hour_by_source": {
           "esc50": 0.962
         },
@@ -255,7 +273,9 @@
         "positive_clips": 99,
         "recall": 0.6263,
         "precision": 0.9688,
+        "true_events": 62,
         "false_events_any_clip": 2,
+        "negative_hours_for_group": 4.442,
         "false_alarms_per_hour_on_negatives": 0.45,
         "false_alarms_per_hour_by_source": {
           "esc50": 0.962,
@@ -284,10 +304,12 @@
         "positive_clips": 160,
         "recall": 0.5375,
         "precision": 0.8687,
+        "true_events": 86,
         "false_events_any_clip": 13,
-        "false_alarms_per_hour_on_negatives": 2.708,
+        "negative_hours_for_group": 4.736,
+        "false_alarms_per_hour_on_negatives": 2.745,
         "false_alarms_per_hour_by_source": {
-          "esc50": 8.333
+          "esc50": 8.696
         },
         "ambiguous_events": 32,
         "time_to_first_event_s_p50": 0.975,
@@ -303,7 +325,9 @@
         "positive_clips": 24,
         "recall": 0.875,
         "precision": 0.6562,
+        "true_events": 21,
         "false_events_any_clip": 11,
+        "negative_hours_for_group": 4.801,
         "false_alarms_per_hour_on_negatives": 1.874,
         "false_alarms_per_hour_by_source": {
           "esc50": 5.769
@@ -323,10 +347,12 @@
         "positive_clips": 0,
         "recall": null,
         "precision": 0.0,
+        "true_events": 0,
         "false_events_any_clip": 35,
-        "false_alarms_per_hour_on_negatives": 2.083,
+        "negative_hours_for_group": 4.769,
+        "false_alarms_per_hour_on_negatives": 2.097,
         "false_alarms_per_hour_by_source": {
-          "esc50": 6.41
+          "esc50": 6.547
         },
         "ambiguous_events": 1,
         "time_to_first_event_s_p50": null,
@@ -343,8 +369,10 @@
         "positive_clips": 44,
         "recall": 0.6136,
         "precision": 0.675,
+        "true_events": 27,
         "false_events_any_clip": 13,
-        "false_alarms_per_hour_on_negatives": 0.833,
+        "negative_hours_for_group": 4.728,
+        "false_alarms_per_hour_on_negatives": 0.846,
         "false_alarms_per_hour_by_source": {
           "esc50": 2.564
         },
@@ -363,7 +391,9 @@
         "positive_clips": 146,
         "recall": 0.5137,
         "precision": 0.8621,
+        "true_events": 75,
         "false_events_any_clip": 12,
+        "negative_hours_for_group": 4.801,
         "false_alarms_per_hour_on_negatives": 2.291,
         "false_alarms_per_hour_by_source": {
           "esc50": 3.205,
@@ -388,49 +418,49 @@
         "threshold": 0.1,
         "recall": 0.9677,
         "precision": 0.75,
-        "fa_per_hour": 9.231
+        "fa_per_hour": 9.322
       },
       {
         "threshold": 0.2,
         "recall": 0.9548,
         "precision": 0.8555,
-        "fa_per_hour": 5.178
+        "fa_per_hour": 5.229
       },
       {
         "threshold": 0.3,
         "recall": 0.9548,
         "precision": 0.8655,
-        "fa_per_hour": 4.728
+        "fa_per_hour": 4.775
       },
       {
         "threshold": 0.4,
         "recall": 0.929,
         "precision": 0.8727,
-        "fa_per_hour": 4.278
+        "fa_per_hour": 4.32
       },
       {
         "threshold": 0.5,
         "recall": 0.8774,
         "precision": 0.8774,
-        "fa_per_hour": 3.827
+        "fa_per_hour": 3.865
       },
       {
         "threshold": 0.6,
         "recall": 0.6645,
         "precision": 0.8803,
-        "fa_per_hour": 2.702
+        "fa_per_hour": 2.728
       },
       {
         "threshold": 0.7,
         "recall": 0.4516,
         "precision": 0.875,
-        "fa_per_hour": 1.801
+        "fa_per_hour": 1.819
       },
       {
         "threshold": 0.8,
         "recall": 0.3032,
         "precision": 0.9038,
-        "fa_per_hour": 0.901
+        "fa_per_hour": 0.909
       },
       {
         "threshold": 0.9,
@@ -500,25 +530,25 @@
         "threshold": 0.1,
         "recall": null,
         "precision": 0.0,
-        "fa_per_hour": 7.88
+        "fa_per_hour": 7.919
       },
       {
         "threshold": 0.2,
         "recall": null,
         "precision": 0.0,
-        "fa_per_hour": 1.351
+        "fa_per_hour": 1.357
       },
       {
         "threshold": 0.3,
         "recall": null,
         "precision": 0.0,
-        "fa_per_hour": 0.901
+        "fa_per_hour": 0.905
       },
       {
         "threshold": 0.4,
         "recall": null,
         "precision": 0.0,
-        "fa_per_hour": 0.45
+        "fa_per_hour": 0.452
       },
       {
         "threshold": 0.5,
@@ -556,37 +586,37 @@
         "threshold": 0.1,
         "recall": 0.8462,
         "precision": 0.3284,
-        "fa_per_hour": 4.728
+        "fa_per_hour": 4.821
       },
       {
         "threshold": 0.2,
         "recall": 0.6154,
         "precision": 0.6957,
-        "fa_per_hour": 0.45
+        "fa_per_hour": 0.459
       },
       {
         "threshold": 0.3,
         "recall": 0.4231,
         "precision": 0.6875,
-        "fa_per_hour": 0.45
+        "fa_per_hour": 0.459
       },
       {
         "threshold": 0.4,
         "recall": 0.3077,
         "precision": 0.7273,
-        "fa_per_hour": 0.225
+        "fa_per_hour": 0.23
       },
       {
         "threshold": 0.5,
         "recall": 0.2308,
         "precision": 0.75,
-        "fa_per_hour": 0.225
+        "fa_per_hour": 0.23
       },
       {
         "threshold": 0.6,
         "recall": 0.1538,
         "precision": 0.8,
-        "fa_per_hour": 0.225
+        "fa_per_hour": 0.23
       },
       {
         "threshold": 0.7,
@@ -666,12 +696,12 @@
   },
   "runtime": {
     "windows": 295,
-    "latency_ms_p50": 4.66,
-    "latency_ms_p95": 5.27,
-    "realtime_cpu_share_of_one_core": 0.0094,
-    "rss_mb_before_model": 57.4,
-    "rss_mb_after_model": 118.9,
-    "rss_mb_after_run": 121.9,
+    "latency_ms_p50": 4.74,
+    "latency_ms_p95": 5.26,
+    "realtime_cpu_share_of_one_core": 0.0095,
+    "rss_mb_before_model": 59.6,
+    "rss_mb_after_model": 120.8,
+    "rss_mb_after_run": 123.6,
     "min_detection_delay_s": {
       "one_window_groups": 0.975,
       "two_window_groups": 1.462
