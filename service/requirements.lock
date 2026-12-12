@@ -1,0 +1,27 @@
+# Exact environment for the service (Python 3.11, macOS x86_64 / arm64).
+# Install with:  .venv/bin/pip install --no-deps -r requirements.lock
+# --no-deps is required: mediapipe 0.10.21 declares jax, jaxlib, sentencepiece,
+# sounddevice and opencv-contrib-python, none of which the gesture service uses.
+absl-py==2.3.1
+attrs==25.3.0
+contourpy==1.3.3
+cycler==0.12.1
+flatbuffers==25.2.10
+fonttools==4.69.1
+iniconfig==2.3.1
+kiwisolver==1.5.1
+matplotlib==3.10.3
+mediapipe==0.10.21
+numpy==1.26.4
+opencv-python==4.11.0.86
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+protobuf==4.25.8
+psutil==7.2.2
+Pygments==2.21.0
+pyparsing==3.3.3
+pytest==8.4.2
+python-dateutil==4.0.0
+tzdata==2026.6
+websockets==15.0.1
