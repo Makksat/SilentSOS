@@ -64,7 +64,7 @@ output frame by frame. After an intentional rule change in `src/`, regenerate wi
 ## Benchmark / session record
 
 ```bash
-.venv/bin/python -m silentsos_service.bench --camera 0 --seconds 60 --countdown 5   # keep a hand in view
+.venv/bin/python -m silentsos_service.bench --camera 0 --seconds 60 --countdown 5 --require-hand-share 0.8   # keep a hand in view; exits 2 if under 80 %
 .venv/bin/python -m silentsos_service.bench --blank --seconds 20
 ```
 

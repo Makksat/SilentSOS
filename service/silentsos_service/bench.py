@@ -93,6 +93,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
     trace: list[dict[str, Any]] = []
     latencies: list[float] = []
+    hand_latencies: list[float] = []
     totals: list[float] = []
     cpu_samples: list[float] = []
     rss_samples: list[float] = []
@@ -123,7 +124,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 p = step.processed
                 latencies.append(step.latency_ms)
                 totals.append(step.total_ms)
-                hand_frames += 1 if step.result["landmarks"] else 0
+                if step.result["landmarks"]:
+                    hand_frames += 1
+                    hand_latencies.append(step.latency_ms)
                 if p.phase == "validating" and first_validating_ms is None:
                     first_validating_ms = frame.timestamp_ms
                 if p.phase == "idle":
@@ -192,6 +195,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "handFrames": hand_frames,
             "handFrameShare": round(hand_frames / processed, 3) if processed else None,
             "recognizerLatencyMs": describe(latencies),
+            "recognizerLatencyMsHandFrames": describe(hand_latencies),
             "frameTotalMs": describe(totals),
             "cpuPercentProcess": describe(cpu_samples),
             "cpuPercentOfMachine": (
@@ -222,6 +226,10 @@ def main() -> None:
         "--countdown", type=int, default=0,
         help="seconds to wait before measuring, so you can raise your hand into view",
     )
+    parser.add_argument(
+        "--require-hand-share", type=float, default=None, metavar="SHARE",
+        help="exit with an error when a hand was visible in fewer than this share (0-1) of frames",
+    )
     args = parser.parse_args()
 
     report = run(args)
@@ -234,15 +242,21 @@ def main() -> None:
     print(
         f"{report['config']['source']}: {s['framesProcessed']} frames in {s['durationS']} s = {s['fps']} FPS; "
         f"recognizer p50 {s['recognizerLatencyMs']['p50']:.1f} ms p95 {s['recognizerLatencyMs']['p95']:.1f} ms; "
-        f"CPU {s['cpuPercentProcess']['mean']} % of one core; RSS max {s['rssMb']['max']} MB; "
+        f"CPU {s['cpuPercentProcess']['mean'] or 0:.0f} % of one core; RSS max {s['rssMb']['max'] or 0:.0f} MB; "
         f"hand frames {s['handFrames']}; incidents {s['incidents']}\n-> {out}"
     )
-    if s["handFrameShare"] is not None and s["handFrameShare"] < 0.5:
-        print(
-            f"NOTE: a hand was visible in only {s['handFrameShare']:.0%} of frames, so these numbers are the "
-            "no-hand floor. For the with-hand cost run again with --countdown 5 and keep a hand in view."
-        )
-
+    share = s["handFrameShare"] or 0.0
+    hand = s["recognizerLatencyMsHandFrames"]
+    hand_text = f"p50 {hand['p50']:.1f} ms p95 {hand['p95']:.1f} ms" if hand.get("p50") is not None else "n/a"
+    print(f"HAND VISIBLE IN {share:.0%} OF FRAMES ({s['handFrames']}/{s['framesProcessed']}); "
+          f"recognizer on hand frames only: {hand_text}")
+    if args.require_hand_share is not None and share < args.require_hand_share:
+        print(f"FAIL: needed a hand in at least {args.require_hand_share:.0%} of frames. "
+              "Run again and keep an open palm in view for the whole run.")
+        raise SystemExit(2)
+    if share < 0.5:
+        print("NOTE: mostly no-hand frames, so the overall numbers are the no-hand floor. "
+              "For the with-hand cost use --countdown 5 --require-hand-share 0.8 and keep a hand in view.")
 
 if __name__ == "__main__":
     main()
