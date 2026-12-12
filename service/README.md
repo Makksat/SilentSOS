@@ -40,6 +40,14 @@ start the service again. `--skip-camera-check` turns the check off.
 
 Incidents are stored in `service/data/incidents.sqlite3` (git-ignored).
 
+## Phone alerts (optional, off by default)
+
+`NtfyNotifier` pushes incident metadata (level, location, time, id; never images)
+to a self-hosted ntfy server. Configure `service/data/notify.json`
+(`url`, `topic`, `token`) or `SILENTSOS_NTFY_URL/_TOPIC/_TOKEN`, then check with
+`.venv/bin/python -m silentsos_service.notify_test`. Delivery runs on a worker
+thread and never delays or blocks an incident. Setup: `docs/phone-alerts.md`.
+
 ## API
 
 - `GET /health`, `GET /incidents`, `GET /metrics` (JSON)

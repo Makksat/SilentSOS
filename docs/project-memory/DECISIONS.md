@@ -29,3 +29,8 @@ Status: active   Refs: service/README.md, parity/pipelineGolden.test.ts, PROJECT
 ## D-20261212-5: AGENTS.md local-first rule reworded for the Python service
 Context: the service processes frames outside the browser.  Decision: frames/landmarks "never leave the device"; the loopback-only `service/` is the one allowed backend; browser-only mode must keep working.
 Rejected: keeping "never leave the browser" (contradicts the approved step 1).  Status: active (user approval 2026-12-12 23:11).  Refs: AGENTS.md, service/
+
+## D-20261212-6: phone alerts through a self-hosted ntfy, stdlib HTTP
+Context: Maksat is the operator and wants alerts on his phone; no third-party cloud for alert content; future police/ambulance call only after human confirmation.  Decision: `NtfyNotifier` behind the existing notifier interface using `urllib` (no new dependency), off by default, metadata-only payload, async worker so alerts never wait on the network; ntfy server v2.38.4 runs in Docker on the Mac (not supported natively on macOS) with `auth-default-access: deny-all`; outside access only through a VPN (Tailscale or WireGuard), never a port forward.  iPhone instant delivery needs `upstream-base-url: https://ntfy.sh`, which sends only a message id and topic hash; left commented out, user decides.
+Rejected: ntfy.sh public server, Telegram/Pushover/FCM direct (content through a third party); requests/httpx (stdlib suffices); any call/SMS to emergency services (dispatch stays simulated).
+Status: active   Refs: docs/phone-alerts.md, service/silentsos_service/notifier.py, PROJECT_STATE.md step 2
