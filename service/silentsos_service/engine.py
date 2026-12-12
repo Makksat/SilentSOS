@@ -1,0 +1,196 @@
+"""Monitoring loop: frame -> MediaPipe -> ported pipeline -> incident log -> events.
+
+Runs at the browser's cadence (one inference per 100 ms at most). Alerts come
+only from the deterministic pipeline; no optional model is on this path.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional, Protocol
+
+import cv2
+import numpy as np
+
+from .capture import Frame, FrameSource
+from .core.recognition_pipeline import GestureRecognitionPipeline, ProcessedRecognition
+from .incidents import IncidentStore
+
+log = logging.getLogger("silentsos.engine")
+
+INFERENCE_INTERVAL_MS = 100
+
+
+class Recognizer(Protocol):
+    def recognize(self, frame_rgb: np.ndarray, timestamp_ms: int) -> dict[str, Any]: ...
+
+
+@dataclass
+class Metrics:
+    """Rolling performance numbers over the last ~3 s of inferences."""
+
+    window_s: float = 3.0
+    _done: deque = field(default_factory=lambda: deque(maxlen=200))  # (monotonic_s, latency_ms, total_ms)
+    frames_processed: int = 0
+    frames_skipped_duplicate: int = 0
+
+    def record(self, latency_ms: float, total_ms: float) -> None:
+        self.frames_processed += 1
+        self._done.append((time.monotonic(), latency_ms, total_ms))
+
+    def snapshot(self) -> dict[str, Optional[float]]:
+        now = time.monotonic()
+        recent = [entry for entry in self._done if now - entry[0] <= self.window_s]
+        if len(recent) < 2:
+            return {"fps": None, "latencyMs": recent[-1][1] if recent else None, "totalMs": None}
+        span = recent[-1][0] - recent[0][0]
+        return {
+            "fps": (len(recent) - 1) / span if span > 0 else None,
+            "latencyMs": sum(e[1] for e in recent) / len(recent),
+            "totalMs": sum(e[2] for e in recent) / len(recent),
+        }
+
+
+@dataclass(frozen=True)
+class StepResult:
+    processed: ProcessedRecognition
+    result: dict[str, Any]
+    frame: Frame
+    latency_ms: float
+    total_ms: float
+    incident_change: Optional[str]  # "standard" | "critical" | None
+
+
+class Engine:
+    def __init__(
+        self,
+        recognizer: Recognizer,
+        incidents: IncidentStore,
+        emit: Callable[[dict[str, Any]], None] = lambda _event: None,
+        interval_ms: int = INFERENCE_INTERVAL_MS,
+    ) -> None:
+        self._recognizer = recognizer
+        self._incidents = incidents
+        self._emit = emit
+        self._interval_s = interval_ms / 1000
+        self._pipeline = GestureRecognitionPipeline()
+        self.metrics = Metrics()
+        self._source: Optional[FrameSource] = None
+        self._thread: Optional[threading.Thread] = None
+        self._running = False
+        self._last_sequence = -1
+        self._last_timestamp_ms = -1
+        self._lock = threading.Lock()
+        self.latest_frame: Optional[Frame] = None
+        self.error: Optional[str] = None
+
+    # Synchronous core (used by the loop, the benchmark and tests) -------------
+    def step(self, frame: Frame) -> Optional[StepResult]:
+        if frame.sequence == self._last_sequence or frame.timestamp_ms <= self._last_timestamp_ms:
+            self.metrics.frames_skipped_duplicate += 1
+            return None
+        self._last_sequence = frame.sequence
+        self._last_timestamp_ms = frame.timestamp_ms
+        started = time.perf_counter()
+        rgb = cv2.cvtColor(frame.bgr, cv2.COLOR_BGR2RGB)
+        result = self._recognizer.recognize(rgb, frame.timestamp_ms)
+        latency_ms = (time.perf_counter() - started) * 1000
+        aspect = frame.width / frame.height if frame.height > 0 else 1
+        processed = self._pipeline.process_result(result, frame.timestamp_ms, aspect)
+
+        change: Optional[str] = None
+        if processed.critical_confirmed_now:
+            self._incidents.confirm_critical("gesture")
+            change = "critical"
+        elif processed.confirmed_now:
+            self._incidents.create("standard", "gesture")
+            change = "standard"
+        total_ms = (time.perf_counter() - started) * 1000
+        self.metrics.record(latency_ms, total_ms)
+        self.latest_frame = frame
+        return StepResult(processed, result, frame, latency_ms, total_ms, change)
+
+    # Background loop ------------------------------------------------------------
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    def start(self, source: FrameSource) -> None:
+        with self._lock:
+            if self._running:
+                return
+            self.error = None
+            source.start()  # raises CameraError (e.g. permission) before we flag running
+            self._source = source
+            self._pipeline.reset()
+            self.metrics = Metrics()
+            self._last_sequence = -1
+            self._running = True
+            self._thread = threading.Thread(target=self._loop, name="engine", daemon=True)
+            self._thread.start()
+        self._emit({"type": "status", **self.status()})
+
+    def stop(self, reason: str = "Monitoring stopped") -> None:
+        with self._lock:
+            was_running = self._running
+            self._running = False
+            thread, self._thread = self._thread, None
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=2)
+        if self._source is not None:
+            self._source.stop()
+            self._source = None
+        self.latest_frame = None
+        self._pipeline.reset()
+        if was_running:
+            self._emit({"type": "status", **self.status(), "reason": reason})
+
+    def status(self) -> dict[str, Any]:
+        return {"running": self._running, "error": self.error}
+
+    def _loop(self) -> None:
+        next_at = time.monotonic()
+        while self._running:
+            source = self._source
+            if source is None:
+                break
+            frame = source.latest()
+            if frame is None and source.finished:
+                self.error = getattr(source, "error", None) or "Frame source finished."
+                break
+            if frame is not None:
+                try:
+                    step = self.step(frame)
+                except Exception as error:  # noqa: BLE001 - surface any inference failure to the UI
+                    log.exception("inference failed")
+                    self.error = f"Inference stopped: {error}"
+                    break
+                if step is not None:
+                    self._emit(self._state_event(step))
+                    if step.incident_change:
+                        self._emit({"type": "incidents", "incidents": [i.to_wire() for i in self._incidents.list()]})
+            next_at += self._interval_s
+            delay = next_at - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            else:
+                next_at = time.monotonic()
+        if self._running:
+            # Ended by an error or the end of a file: release resources off-thread.
+            threading.Thread(target=self.stop, args=(self.error or "Stopped",), daemon=True).start()
+
+    def _state_event(self, step: StepResult) -> dict[str, Any]:
+        landmarks = step.result["landmarks"][0] if step.result["landmarks"] else None
+        return {
+            "type": "state",
+            "timestampMs": step.frame.timestamp_ms,
+            "processed": step.processed.to_wire(),
+            # Image landmarks for the display-only skeleton; never persisted.
+            "landmarks": [{"x": p["x"], "y": p["y"]} for p in landmarks] if landmarks else None,
+            "frame": {"width": step.frame.width, "height": step.frame.height},
+            "metrics": {**self.metrics.snapshot(), "latencyMs": step.latency_ms},
+        }
