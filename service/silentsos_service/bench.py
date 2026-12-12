@@ -26,7 +26,7 @@ import numpy as np
 import psutil
 
 from . import __version__
-from .capture import CameraSource, Frame, VideoFileSource
+from .capture import CameraError, CameraSource, Frame, VideoFileSource, check_camera_access
 from .engine import Engine
 from .incidents import IncidentStore
 from .recognizer import DEFAULT_MODEL_PATH, GestureRecognizer
@@ -81,6 +81,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         source = BlankSource()
         source_label = "blank"
     else:
+        # Main thread on purpose: only here can macOS show the camera permission prompt.
+        problem = check_camera_access(args.camera)
+        if problem:
+            raise CameraError(problem)
         source = CameraSource(args.camera)
         source_label = f"camera:{args.camera}"
 
@@ -232,7 +236,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    report = run(args)
+    try:
+        report = run(args)
+    except CameraError as error:
+        print(f"CAMERA NOT AVAILABLE: {error}")
+        raise SystemExit(1)
     out = args.out or RESULTS_DIR / (
         datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + report["config"]["source"].replace(":", "-") + ".json"
     )
