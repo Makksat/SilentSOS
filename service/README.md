@@ -48,6 +48,16 @@ to a self-hosted ntfy server. Configure `service/data/notify.json`
 `.venv/bin/python -m silentsos_service.notify_test`. Delivery runs on a worker
 thread and never delays or blocks an incident. Setup: `docs/phone-alerts.md`.
 
+## Experimental: learned distress-pose classifier (shadow only)
+
+`--distress-shadow` runs a 1.5k-parameter classifier trained on HaGRIDv2 hand
+landmarks next to the rules. It reports `shadowDistress` (pose, probability,
+stage, would-confirm) in the `state` event and logs stage changes; it never
+creates, upgrades or blocks an incident. Retrain/evaluate:
+`.venv/bin/python -m silentsos_service.distress.train_eval` (needs the HaGRID
+annotation cache in `data/hagrid/`). Metrics: `models/distress_pose_metrics.json`;
+attribution: `models/NOTICE.md`.
+
 ## API
 
 - `GET /health`, `GET /incidents`, `GET /metrics` (JSON)
