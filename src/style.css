@@ -116,7 +116,8 @@ h2 { margin-bottom: 0; font-size: 1rem; letter-spacing: -0.015em; }
 .badge.neutral { color: #aab4c1; }
 
 .video-stage { position: relative; height: clamp(360px, calc(100vh - 190px), 820px); overflow: hidden; border-radius: 10px; background: #030507; border: 1px solid #1c2531; }
-video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); display: block; }
+video, .service-preview { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); display: block; }
+.service-preview[hidden], video[hidden] { display: none; }
 .hand-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
 .skeleton-toggle { display: flex; align-items: center; gap: 7px; margin-left: auto; color: #cbd3dd; font-size: 0.78rem; cursor: pointer; }
 .skeleton-toggle input { width: 17px; height: 17px; accent-color: var(--green); }

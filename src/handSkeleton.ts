@@ -61,7 +61,7 @@ export function skeletonState(state: {
 
 export function drawHandSkeleton(
   canvas: HTMLCanvasElement,
-  video: HTMLVideoElement,
+  video: { videoWidth: number; videoHeight: number },
   landmarks: ReadonlyArray<{ x: number; y: number }> | null,
   state: SkeletonState,
 ): void {
