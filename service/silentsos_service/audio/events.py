@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Dict, Mapping, Tuple
 
 EVENT_GROUPS: Dict[str, Tuple[str, ...]] = {
-    "gunshot": ("Gunshot, gunfire", "Machine gun", "Fusillade", "Artillery fire", "Cap gun"),
-    "explosion": ("Explosion", "Boom"),
+    # YAMNet often scores real gunshots as "Explosion"; one group for both (dev split analysis).
+    "gunshot": ("Gunshot, gunfire", "Machine gun", "Fusillade", "Artillery fire", "Cap gun", "Explosion", "Boom"),
     "glass": ("Glass", "Shatter"),
     "impact": ("Smash, crash", "Breaking", "Slam", "Thump, thud", "Slap, smack", "Whack, thwack", "Bang"),
     "scream": ("Screaming", "Yell", "Shout"),

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Mapping, Optional
+from typing import Callable, Dict, List, Mapping, Optional, Union
 
 import numpy as np
 
@@ -22,19 +22,27 @@ Classifier = Callable[[np.ndarray, int], Mapping[str, float]]
 
 WINDOW_S = 0.975  # YAMNet's input length
 DEFAULT_THRESHOLDS: Dict[str, float] = {group: 0.5 for group in EVENT_GROUPS}
+# Impulsive sounds (shot, glass, impact) and short screams often fill one window only;
+# crying is sustained, so it needs two consecutive windows.
+DEFAULT_MIN_WINDOWS: Dict[str, int] = {group: 1 for group in EVENT_GROUPS} | {"crying": 2}
 
 
 @dataclass
 class DetectorConfig:
     thresholds: Dict[str, float] = field(default_factory=lambda: dict(DEFAULT_THRESHOLDS))
     hop_s: float = WINDOW_S / 2
-    min_windows: int = 2
+    min_windows: Union[int, Dict[str, int]] = field(default_factory=lambda: dict(DEFAULT_MIN_WINDOWS))
     refractory_s: float = 10.0
     max_gap_ms: float = 250.0
     overlap_tolerance_ms: float = 20.0  # clock jitter allowed before a chunk counts as going back in time
 
     def threshold(self, group: str) -> float:
         return self.thresholds.get(group, DEFAULT_THRESHOLDS[group])
+
+    def windows_needed(self, group: str) -> int:
+        if isinstance(self.min_windows, int):
+            return max(1, self.min_windows)
+        return max(1, int(self.min_windows.get(group, DEFAULT_MIN_WINDOWS[group])))
 
 
 @dataclass(frozen=True)
@@ -136,7 +144,7 @@ class AudioEventDetector:
                 self._streak_max[group] = 0.0
                 self._armed[group] = True
                 continue
-            if not self._armed[group] or self._streak[group] < self.config.min_windows:
+            if not self._armed[group] or self._streak[group] < self.config.windows_needed(group):
                 continue
             last = self._last_event_ms.get(group)
             if last is not None and t_ms - last < self.config.refractory_s * 1000.0:

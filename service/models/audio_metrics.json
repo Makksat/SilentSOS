@@ -1,0 +1,683 @@
+{
+  "model": "yamnet.tflite (MediaPipe, Apache-2.0, 521 AudioSet classes)",
+  "event_groups": {
+    "gunshot": [
+      "Gunshot, gunfire",
+      "Machine gun",
+      "Fusillade",
+      "Artillery fire",
+      "Cap gun",
+      "Explosion",
+      "Boom"
+    ],
+    "glass": [
+      "Glass",
+      "Shatter"
+    ],
+    "impact": [
+      "Smash, crash",
+      "Breaking",
+      "Slam",
+      "Thump, thud",
+      "Slap, smack",
+      "Whack, thwack",
+      "Bang"
+    ],
+    "scream": [
+      "Screaming",
+      "Yell",
+      "Shout"
+    ],
+    "crying": [
+      "Crying, sobbing",
+      "Wail, moan"
+    ]
+  },
+  "detector": {
+    "window_s": 0.975,
+    "hop_s": 0.4875,
+    "min_windows": {
+      "gunshot": 1,
+      "glass": 1,
+      "impact": 1,
+      "scream": 1,
+      "crying": 2
+    },
+    "refractory_s": 10.0
+  },
+  "clips": {
+    "esc50": 2000,
+    "us8k": 1402,
+    "nonspeech7k": 725,
+    "librispeech": 2620
+  },
+  "split": "ESC-50 folds 1-3 dev / 4-5 test; UrbanSound8K odd folds dev / even test; Nonspeech7k by source recording hash; LibriSpeech by speaker parity",
+  "threshold_selection": "lowest of 0.1..0.95 with <= 3.0 false alarms/hour on dev negatives, per group",
+  "chosen_thresholds": {
+    "gunshot": 0.7,
+    "glass": 0.15,
+    "impact": 0.2,
+    "scream": 0.15,
+    "crying": 0.15
+  },
+  "test_at_chosen": {
+    "negative_hours": 4.442,
+    "negative_hours_by_source": {
+      "esc50": 1.04,
+      "us8k": 0.474,
+      "nonspeech7k": 0.181,
+      "librispeech": 2.747
+    },
+    "groups": {
+      "gunshot": {
+        "threshold": 0.7,
+        "positive_clips": 155,
+        "recall": 0.4516,
+        "precision": 0.875,
+        "false_events_any_clip": 10,
+        "false_alarms_per_hour_on_negatives": 1.801,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 7.692
+        },
+        "ambiguous_events": 19,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:can_opening": 4,
+          "esc50:wind": 2,
+          "esc50:glass_breaking": 2,
+          "esc50:airplane": 1,
+          "esc50:mouse_click": 1
+        }
+      },
+      "glass": {
+        "threshold": 0.15,
+        "positive_clips": 16,
+        "recall": 0.8125,
+        "precision": 0.619,
+        "false_events_any_clip": 8,
+        "false_alarms_per_hour_on_negatives": 1.576,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 6.731
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:pouring_water": 3,
+          "esc50:water_drops": 3,
+          "esc50:clock_alarm": 1,
+          "us8k:gun_shot": 1
+        }
+      },
+      "impact": {
+        "threshold": 0.2,
+        "positive_clips": 0,
+        "recall": null,
+        "precision": 0.0,
+        "false_events_any_clip": 23,
+        "false_alarms_per_hour_on_negatives": 1.351,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 5.769
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": null,
+        "top_confusions": {
+          "esc50:glass_breaking": 12,
+          "us8k:gun_shot": 5,
+          "esc50:can_opening": 4,
+          "esc50:mouse_click": 1,
+          "esc50:sneezing": 1
+        }
+      },
+      "scream": {
+        "threshold": 0.15,
+        "positive_clips": 26,
+        "recall": 0.7308,
+        "precision": 0.6129,
+        "false_events_any_clip": 12,
+        "false_alarms_per_hour_on_negatives": 1.126,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 2.885,
+          "us8k": 2.111,
+          "nonspeech7k": 5.519
+        },
+        "ambiguous_events": 1,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "nonspeech7k:crying": 4,
+          "esc50:crying_baby": 3,
+          "esc50:laughing": 2,
+          "esc50:sneezing": 1,
+          "us8k:siren": 1
+        }
+      },
+      "crying": {
+        "threshold": 0.15,
+        "positive_clips": 99,
+        "recall": 0.7374,
+        "precision": 0.8588,
+        "false_events_any_clip": 12,
+        "false_alarms_per_hour_on_negatives": 2.477,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 4.808,
+          "nonspeech7k": 33.115
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 1.462,
+        "top_confusions": {
+          "esc50:door_wood_creaks": 2,
+          "nonspeech7k:cough": 2,
+          "nonspeech7k:laugh": 2,
+          "nonspeech7k:yawm": 2,
+          "esc50:cat": 1
+        }
+      }
+    }
+  },
+  "test_at_0.5": {
+    "negative_hours": 4.442,
+    "negative_hours_by_source": {
+      "esc50": 1.04,
+      "us8k": 0.474,
+      "nonspeech7k": 0.181,
+      "librispeech": 2.747
+    },
+    "groups": {
+      "gunshot": {
+        "threshold": 0.5,
+        "positive_clips": 155,
+        "recall": 0.8774,
+        "precision": 0.8774,
+        "false_events_any_clip": 19,
+        "false_alarms_per_hour_on_negatives": 3.827,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 16.346
+        },
+        "ambiguous_events": 20,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:can_opening": 9,
+          "esc50:airplane": 3,
+          "esc50:wind": 3,
+          "esc50:glass_breaking": 2,
+          "esc50:door_wood_knock": 1
+        }
+      },
+      "glass": {
+        "threshold": 0.5,
+        "positive_clips": 16,
+        "recall": 0.6875,
+        "precision": 0.9167,
+        "false_events_any_clip": 1,
+        "false_alarms_per_hour_on_negatives": 0.225,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 0.962
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:pouring_water": 1
+        }
+      },
+      "impact": {
+        "threshold": 0.5,
+        "positive_clips": 0,
+        "recall": null,
+        "precision": 0.0,
+        "false_events_any_clip": 11,
+        "false_alarms_per_hour_on_negatives": 0.0,
+        "false_alarms_per_hour_by_source": {},
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": null,
+        "top_confusions": {
+          "esc50:glass_breaking": 9,
+          "us8k:gun_shot": 2
+        }
+      },
+      "scream": {
+        "threshold": 0.5,
+        "positive_clips": 26,
+        "recall": 0.2308,
+        "precision": 0.75,
+        "false_events_any_clip": 2,
+        "false_alarms_per_hour_on_negatives": 0.225,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 0.962
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:laughing": 1,
+          "esc50:crying_baby": 1
+        }
+      },
+      "crying": {
+        "threshold": 0.5,
+        "positive_clips": 99,
+        "recall": 0.6263,
+        "precision": 0.9688,
+        "false_events_any_clip": 2,
+        "false_alarms_per_hour_on_negatives": 0.45,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 0.962,
+          "nonspeech7k": 5.519
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 1.462,
+        "top_confusions": {
+          "esc50:cat": 1,
+          "nonspeech7k:laugh": 1
+        }
+      }
+    }
+  },
+  "dev_at_chosen": {
+    "negative_hours": 4.801,
+    "negative_hours_by_source": {
+      "esc50": 1.56,
+      "us8k": 0.647,
+      "nonspeech7k": 0.112,
+      "librispeech": 2.482
+    },
+    "groups": {
+      "gunshot": {
+        "threshold": 0.7,
+        "positive_clips": 160,
+        "recall": 0.5375,
+        "precision": 0.8687,
+        "false_events_any_clip": 13,
+        "false_alarms_per_hour_on_negatives": 2.708,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 8.333
+        },
+        "ambiguous_events": 32,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:can_opening": 9,
+          "esc50:rain": 2,
+          "esc50:footsteps": 1,
+          "esc50:clapping": 1
+        }
+      },
+      "glass": {
+        "threshold": 0.15,
+        "positive_clips": 24,
+        "recall": 0.875,
+        "precision": 0.6562,
+        "false_events_any_clip": 11,
+        "false_alarms_per_hour_on_negatives": 1.874,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 5.769
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:pouring_water": 5,
+          "us8k:gun_shot": 2,
+          "esc50:can_opening": 1,
+          "esc50:mouse_click": 1,
+          "esc50:drinking_sipping": 1
+        }
+      },
+      "impact": {
+        "threshold": 0.2,
+        "positive_clips": 0,
+        "recall": null,
+        "precision": 0.0,
+        "false_events_any_clip": 35,
+        "false_alarms_per_hour_on_negatives": 2.083,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 6.41
+        },
+        "ambiguous_events": 1,
+        "time_to_first_event_s_p50": null,
+        "top_confusions": {
+          "esc50:glass_breaking": 20,
+          "us8k:gun_shot": 5,
+          "esc50:can_opening": 4,
+          "esc50:crackling_fire": 2,
+          "esc50:sneezing": 1
+        }
+      },
+      "scream": {
+        "threshold": 0.15,
+        "positive_clips": 44,
+        "recall": 0.6136,
+        "precision": 0.675,
+        "false_events_any_clip": 13,
+        "false_alarms_per_hour_on_negatives": 0.833,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 2.564
+        },
+        "ambiguous_events": 1,
+        "time_to_first_event_s_p50": 0.975,
+        "top_confusions": {
+          "esc50:crying_baby": 7,
+          "esc50:crow": 2,
+          "nonspeech7k:crying": 2,
+          "esc50:coughing": 1,
+          "esc50:cat": 1
+        }
+      },
+      "crying": {
+        "threshold": 0.15,
+        "positive_clips": 146,
+        "recall": 0.5137,
+        "precision": 0.8621,
+        "false_events_any_clip": 12,
+        "false_alarms_per_hour_on_negatives": 2.291,
+        "false_alarms_per_hour_by_source": {
+          "esc50": 3.205,
+          "us8k": 1.545,
+          "nonspeech7k": 44.647
+        },
+        "ambiguous_events": 0,
+        "time_to_first_event_s_p50": 1.462,
+        "top_confusions": {
+          "nonspeech7k:breath": 5,
+          "esc50:cat": 2,
+          "esc50:breathing": 2,
+          "esc50:door_wood_creaks": 1,
+          "us8k:dog_bark": 1
+        }
+      }
+    }
+  },
+  "test_curves": {
+    "gunshot": [
+      {
+        "threshold": 0.1,
+        "recall": 0.9677,
+        "precision": 0.75,
+        "fa_per_hour": 9.231
+      },
+      {
+        "threshold": 0.2,
+        "recall": 0.9548,
+        "precision": 0.8555,
+        "fa_per_hour": 5.178
+      },
+      {
+        "threshold": 0.3,
+        "recall": 0.9548,
+        "precision": 0.8655,
+        "fa_per_hour": 4.728
+      },
+      {
+        "threshold": 0.4,
+        "recall": 0.929,
+        "precision": 0.8727,
+        "fa_per_hour": 4.278
+      },
+      {
+        "threshold": 0.5,
+        "recall": 0.8774,
+        "precision": 0.8774,
+        "fa_per_hour": 3.827
+      },
+      {
+        "threshold": 0.6,
+        "recall": 0.6645,
+        "precision": 0.8803,
+        "fa_per_hour": 2.702
+      },
+      {
+        "threshold": 0.7,
+        "recall": 0.4516,
+        "precision": 0.875,
+        "fa_per_hour": 1.801
+      },
+      {
+        "threshold": 0.8,
+        "recall": 0.3032,
+        "precision": 0.9038,
+        "fa_per_hour": 0.901
+      },
+      {
+        "threshold": 0.9,
+        "recall": 0.0903,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      }
+    ],
+    "glass": [
+      {
+        "threshold": 0.1,
+        "recall": 0.9375,
+        "precision": 0.4054,
+        "fa_per_hour": 4.053
+      },
+      {
+        "threshold": 0.2,
+        "recall": 0.75,
+        "precision": 0.7059,
+        "fa_per_hour": 0.901
+      },
+      {
+        "threshold": 0.3,
+        "recall": 0.6875,
+        "precision": 0.7333,
+        "fa_per_hour": 0.901
+      },
+      {
+        "threshold": 0.4,
+        "recall": 0.6875,
+        "precision": 0.7857,
+        "fa_per_hour": 0.675
+      },
+      {
+        "threshold": 0.5,
+        "recall": 0.6875,
+        "precision": 0.9167,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.6,
+        "recall": 0.4375,
+        "precision": 0.875,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.7,
+        "recall": 0.375,
+        "precision": 0.8571,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.8,
+        "recall": 0.3125,
+        "precision": 0.8333,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.9,
+        "recall": 0.3125,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      }
+    ],
+    "impact": [
+      {
+        "threshold": 0.1,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 7.88
+      },
+      {
+        "threshold": 0.2,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 1.351
+      },
+      {
+        "threshold": 0.3,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 0.901
+      },
+      {
+        "threshold": 0.4,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 0.45
+      },
+      {
+        "threshold": 0.5,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.6,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.7,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.8,
+        "recall": null,
+        "precision": 0.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.9,
+        "recall": null,
+        "precision": null,
+        "fa_per_hour": 0.0
+      }
+    ],
+    "scream": [
+      {
+        "threshold": 0.1,
+        "recall": 0.8462,
+        "precision": 0.3284,
+        "fa_per_hour": 4.728
+      },
+      {
+        "threshold": 0.2,
+        "recall": 0.6154,
+        "precision": 0.6957,
+        "fa_per_hour": 0.45
+      },
+      {
+        "threshold": 0.3,
+        "recall": 0.4231,
+        "precision": 0.6875,
+        "fa_per_hour": 0.45
+      },
+      {
+        "threshold": 0.4,
+        "recall": 0.3077,
+        "precision": 0.7273,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.5,
+        "recall": 0.2308,
+        "precision": 0.75,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.6,
+        "recall": 0.1538,
+        "precision": 0.8,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.7,
+        "recall": 0.0769,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.8,
+        "recall": 0.0769,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.9,
+        "recall": 0.0385,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      }
+    ],
+    "crying": [
+      {
+        "threshold": 0.1,
+        "recall": 0.8485,
+        "precision": 0.7778,
+        "fa_per_hour": 5.178
+      },
+      {
+        "threshold": 0.2,
+        "recall": 0.697,
+        "precision": 0.8846,
+        "fa_per_hour": 1.801
+      },
+      {
+        "threshold": 0.3,
+        "recall": 0.6869,
+        "precision": 0.9577,
+        "fa_per_hour": 0.675
+      },
+      {
+        "threshold": 0.4,
+        "recall": 0.6465,
+        "precision": 0.9697,
+        "fa_per_hour": 0.45
+      },
+      {
+        "threshold": 0.5,
+        "recall": 0.6263,
+        "precision": 0.9688,
+        "fa_per_hour": 0.45
+      },
+      {
+        "threshold": 0.6,
+        "recall": 0.5455,
+        "precision": 0.9818,
+        "fa_per_hour": 0.225
+      },
+      {
+        "threshold": 0.7,
+        "recall": 0.4848,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.8,
+        "recall": 0.3939,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      },
+      {
+        "threshold": 0.9,
+        "recall": 0.3131,
+        "precision": 1.0,
+        "fa_per_hour": 0.0
+      }
+    ]
+  },
+  "runtime": {
+    "windows": 295,
+    "latency_ms_p50": 4.66,
+    "latency_ms_p95": 5.27,
+    "realtime_cpu_share_of_one_core": 0.0094,
+    "rss_mb_before_model": 57.4,
+    "rss_mb_after_model": 118.9,
+    "rss_mb_after_run": 121.9,
+    "min_detection_delay_s": {
+      "one_window_groups": 0.975,
+      "two_window_groups": 1.462
+    },
+    "note": "random-noise windows at 16 kHz"
+  },
+  "scoring_latency_ms_during_cache_build": null,
+  "machine": "Intel i7-8850H MacBook Pro, CPU only"
+}

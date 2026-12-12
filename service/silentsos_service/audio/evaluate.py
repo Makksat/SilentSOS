@@ -30,7 +30,7 @@ from typing import Dict, Iterable, List, Optional
 
 import numpy as np
 
-from .detector import WINDOW_S, AudioEventDetector, DetectorConfig
+from .detector import DEFAULT_MIN_WINDOWS, WINDOW_S, AudioEventDetector, DetectorConfig
 from .events import EVENT_GROUPS, LABEL_TO_GROUP
 
 SR = 16_000
@@ -43,7 +43,7 @@ THRESHOLD_GRID = [round(x, 2) for x in np.arange(0.1, 0.951, 0.05)]
 # ESC-50 categories that are the target sound of a group (everything else is a negative).
 ESC_TARGETS = {"glass_breaking": "glass", "crying_baby": "crying"}
 # Sounds that legitimately resemble a group; excluded from that group's false alarms, reported apart.
-AMBIGUOUS = {"fireworks": {"gunshot", "explosion"}, "door_wood_knock": {"impact"},
+AMBIGUOUS = {"fireworks": {"gunshot"}, "thunderstorm": {"gunshot"}, "door_wood_knock": {"impact"},
              "children_playing": {"scream"}, "laugh": {"scream"}}
 NS7K_TARGETS = {"screaming": "scream", "crying": "crying"}
 
@@ -165,7 +165,7 @@ def clip_seconds(n_windows: int) -> float:
 
 
 def evaluate_split(clips: List[Clip], cache: Dict[str, np.ndarray], data: Path, thresholds: Dict[str, float],
-                   min_windows: int) -> dict:
+                   min_windows) -> dict:
     """Clip-level recall/precision per group and false alarms per hour of negative audio."""
     cfg = DetectorConfig(thresholds=dict(thresholds), min_windows=min_windows)
     per_group = {g: {"pos_clips": 0, "tp_clips": 0, "fp_events": 0, "ambiguous_events": 0,
@@ -226,7 +226,7 @@ def evaluate_split(clips: List[Clip], cache: Dict[str, np.ndarray], data: Path, 
     return out
 
 
-def choose_thresholds(dev: List[Clip], cache, data, budget_per_hour: float, min_windows: int) -> Dict[str, float]:
+def choose_thresholds(dev: List[Clip], cache, data, budget_per_hour: float, min_windows) -> Dict[str, float]:
     """Per group: the lowest grid threshold whose dev false alarms/hour are within budget."""
     chosen: Dict[str, float] = {}
     for g in EVENT_GROUPS:
@@ -240,6 +240,19 @@ def choose_thresholds(dev: List[Clip], cache, data, budget_per_hour: float, min_
                 chosen[g] = t
                 break
     return chosen
+
+
+def test_curves(test: List[Clip], cache, data, min_windows) -> Dict[str, List[dict]]:
+    """Recall, precision and false alarms/hour per group across thresholds (one group at a time)."""
+    curves: Dict[str, List[dict]] = {g: [] for g in EVENT_GROUPS}
+    for t in [round(x, 1) for x in np.arange(0.1, 0.91, 0.1)]:
+        for g in EVENT_GROUPS:
+            th = {x: 1.01 for x in EVENT_GROUPS}
+            th[g] = t
+            r = evaluate_split(test, cache, data, th, min_windows)["groups"][g]
+            curves[g].append({"threshold": t, "recall": r["recall"], "precision": r["precision"],
+                              "fa_per_hour": r["false_alarms_per_hour_on_negatives"]})
+    return curves
 
 
 def rss_mb() -> float:
@@ -270,8 +283,8 @@ def measure_runtime(n_windows: int = 300) -> dict:
         "realtime_cpu_share_of_one_core": round(float(np.mean(lat)) / 1000 / hop_s, 4),
         "rss_mb_before_model": round(before, 1), "rss_mb_after_model": round(after_load, 1),
         "rss_mb_after_run": round(rss_mb(), 1),
-        "min_detection_delay_s": round(WINDOW_S + hop_s, 3),
-        "note": "random-noise windows at 16 kHz; min delay = first window + one hop for min_windows=2",
+        "min_detection_delay_s": {"one_window_groups": round(WINDOW_S, 3), "two_window_groups": round(WINDOW_S + hop_s, 3)},
+        "note": "random-noise windows at 16 kHz",
     }
 
 
@@ -279,9 +292,14 @@ def main(argv: Optional[Iterable[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, default=DEFAULT_DATA)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--budget", type=float, default=1.0, help="max false alarms/hour per group on dev negatives")
-    ap.add_argument("--min-windows", type=int, default=2)
+    ap.add_argument("--budget", type=float, default=3.0,
+                    help="max false alarms/hour per group on dev negatives (audio alone only reaches 'watch' "
+                         "in the risk score, so a few per hour are tolerable)")
+    ap.add_argument("--min-windows", type=int, default=None,
+                    help="consecutive windows for every group (default: per group, see DEFAULT_MIN_WINDOWS)")
     args = ap.parse_args(list(argv) if argv is not None else None)
+    if args.min_windows is None:
+        args.min_windows = dict(DEFAULT_MIN_WINDOWS)
 
     clips = list_clips(args.data)
     if not clips:
@@ -310,6 +328,7 @@ def main(argv: Optional[Iterable[str]] = None) -> None:
         "test_at_chosen": evaluate_split(test, cache, args.data, chosen, args.min_windows),
         "test_at_0.5": evaluate_split(test, cache, args.data, flat, args.min_windows),
         "dev_at_chosen": evaluate_split(dev, cache, args.data, chosen, args.min_windows),
+        "test_curves": test_curves(test, cache, args.data, args.min_windows),
         "runtime": measure_runtime(),
         "scoring_latency_ms_during_cache_build": (
             {"windows": len(latencies), "p50": round(float(np.percentile(latencies, 50)), 2),
