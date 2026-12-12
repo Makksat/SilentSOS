@@ -10,7 +10,7 @@ from pathlib import Path
 from .capture import CameraSource, VideoFileSource, check_camera_access
 from .engine import Engine
 from .incidents import IncidentStore
-from .notifier import LogNotifier
+from .notifier import DEFAULT_CONFIG_PATH, FanoutNotifier, LogNotifier, NtfyConfigError, NtfyNotifier, load_ntfy_config
 from .recognizer import DEFAULT_MODEL_PATH, GestureRecognizer
 from .server import DEFAULT_ORIGINS, Service
 
@@ -27,6 +27,10 @@ def main() -> None:
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--origin", action="append", help="extra allowed browser origin for /ws")
     parser.add_argument("--autostart", action="store_true", help="start monitoring immediately")
+    parser.add_argument(
+        "--notify-config", type=Path, default=DEFAULT_CONFIG_PATH,
+        help="optional JSON with ntfy url/topic/token for phone alerts (env SILENTSOS_NTFY_* override; off if unset)",
+    )
     parser.add_argument("--skip-camera-check", action="store_true", help="do not open the camera once at startup")
     args = parser.parse_args()
 
@@ -40,7 +44,19 @@ def main() -> None:
             log.error("CAMERA NOT AVAILABLE: %s", problem)
         else:
             log.info("Camera %d OK", args.camera)
-    incidents = IncidentStore(args.db, notifier=LogNotifier())
+    notifier = FanoutNotifier([LogNotifier()])
+    try:
+        ntfy_config = load_ntfy_config(args.notify_config)
+    except NtfyConfigError as exc:
+        # Monitoring and the local alarm still run; only the phone push is off.
+        log.error("PHONE ALERTS OFF, bad ntfy config: %s", exc)
+        ntfy_config = None
+    if ntfy_config:
+        notifier.notifiers.append(NtfyNotifier(ntfy_config))
+        log.info("Phone alerts ON via ntfy: %s", ntfy_config.describe())
+    else:
+        log.info("Phone alerts off (no ntfy url/topic configured)")
+    incidents = IncidentStore(args.db, notifier=notifier)
     recognizer = GestureRecognizer(args.model)
 
     def source_factory():
@@ -60,6 +76,7 @@ def main() -> None:
         pass
     finally:
         recognizer.close()
+        notifier.close()
         incidents.close()
 
 

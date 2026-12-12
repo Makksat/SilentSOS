@@ -7,6 +7,7 @@ The wire shape matches the browser's `Incident` (src/incidentHistory.ts).
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import threading
 import uuid
@@ -250,5 +251,5 @@ class IncidentStore:
                 )
             )
         except Exception:  # noqa: BLE001 - notifier is best effort by design
-            pass
+            logging.getLogger("silentsos.notifier").exception("notifier failed for incident %s", incident.id)
 
