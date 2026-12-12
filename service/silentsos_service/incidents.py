@@ -97,7 +97,9 @@ class IncidentStore:
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._db.execute("PRAGMA journal_mode=WAL" if str(path) != ":memory:" else "PRAGMA journal_mode=MEMORY")
         self._db.executescript(_SCHEMA)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        # Serializes whole create/upgrade decisions (engine thread vs operator commands).
+        self._decision_lock = threading.Lock()
         self._notifier = notifier or NullNotifier()
         self._clock = wall_clock_ms
         self._location = location
@@ -136,6 +138,10 @@ class IncidentStore:
 
     # Commands ----------------------------------------------------------------
     def create(self, level: Level, trigger: Trigger = "gesture") -> Incident:
+        with self._decision_lock:
+            return self._create(level, trigger)
+
+    def _create(self, level: Level, trigger: Trigger) -> Incident:
         now = utc_now_iso(self._clock())
         incident = Incident(
             id=str(uuid.uuid4()),
@@ -166,6 +172,10 @@ class IncidentStore:
 
         Same rule as handleCriticalConfirmation in src/main.ts.
         """
+        with self._decision_lock:
+            return self._confirm_critical(trigger)
+
+    def _confirm_critical(self, trigger: Trigger) -> Incident:
         now_ms = self._clock()
         with self._lock:
             rows = self._db.execute(
@@ -176,7 +186,7 @@ class IncidentStore:
             [IncidentPriorityCandidate(*row) for row in rows], now_ms
         )
         if existing_id is None:
-            return self.create("critical", trigger)
+            return self._create("critical", trigger)
 
         now = utc_now_iso(now_ms)
         with self._lock:

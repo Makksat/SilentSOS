@@ -36,7 +36,15 @@ class GestureRecognizer:
             min_hand_presence_confidence=0.5,
             min_tracking_confidence=0.5,
         )
+        self._vision = vision
+        self._options = options
         self._recognizer = vision.GestureRecognizer.create_from_options(options)
+        self._last_timestamp_ms = -1
+
+    def reset(self) -> None:
+        """New recognizer instance: clears VIDEO-mode tracking state and the timestamp floor."""
+        self._recognizer.close()
+        self._recognizer = self._vision.GestureRecognizer.create_from_options(self._options)
         self._last_timestamp_ms = -1
 
     def recognize(self, frame_rgb: np.ndarray, timestamp_ms: int) -> dict[str, Any]:

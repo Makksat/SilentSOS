@@ -209,3 +209,59 @@ def test_websocket_session_start_state_incident_and_actions(running_service):
     seen = asyncio.run(session())
     assert seen["state"] >= 50
     assert True in seen["statuses"]
+
+
+class Collector:
+    def __init__(self):
+        self.events = []
+        self.done = threading.Event()
+
+    def __call__(self, event):
+        self.events.append(event)
+        if event["type"] == "status" and not event["running"]:
+            self.done.set()
+
+
+def test_engine_reports_stopped_when_the_source_ends_even_if_it_keeps_a_last_frame():
+    collector = Collector()
+    engine = Engine(ScriptedRecognizer(lambda t: {"gestures": [], "landmarks": [], "handedness": []}),
+                    IncidentStore(":memory:"), collector, interval_ms=1)
+    source = ListSource(frames(0, 500))
+    engine.start(source)
+    assert collector.done.wait(5), "engine kept reporting running after the source finished"
+    assert engine.running is False and source.stopped
+    assert collector.events[-1]["reason"] == "Frame source finished."
+
+
+def test_engine_restart_replays_from_timestamp_zero_and_resets_the_recognizer():
+    class ResettableRecognizer(ScriptedRecognizer):
+        resets = 0
+
+        def reset(self):
+            self.resets += 1
+
+    collector = Collector()
+    recognizer = ResettableRecognizer(lambda t: hand("open-palm", "Open_Palm", 0.9))
+    engine = Engine(recognizer, IncidentStore(":memory:"), collector, interval_ms=1)
+    for run in range(2):
+        collector.done.clear()
+        engine.start(ListSource(frames(0, 300)))
+        assert collector.done.wait(5)
+    assert recognizer.resets == 2
+    assert recognizer.calls == 2 * 4  # every frame of both runs was processed
+
+
+def test_concurrent_critical_confirmations_upgrade_once():
+    # Same rule as the browser: the first confirmation upgrades the recent standard
+    # incident; later ones find no standard candidate and create new critical ones.
+    store = IncidentStore(":memory:")
+    standard = store.create("standard")
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(store.confirm_critical())) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert [kind for kind, _ in store.events(standard.id)] == ["created", "upgraded"]
+    assert sum(r.id == standard.id for r in results) == 1
+    assert len(store.list()) == 8

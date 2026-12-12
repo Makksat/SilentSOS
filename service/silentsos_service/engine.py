@@ -84,7 +84,8 @@ class Engine:
         self._running = False
         self._last_sequence = -1
         self._last_timestamp_ms = -1
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._generation = 0
         self.latest_frame: Optional[Frame] = None
         self.error: Optional[str] = None
 
@@ -125,43 +126,52 @@ class Engine:
                 return
             self.error = None
             source.start()  # raises CameraError (e.g. permission) before we flag running
+            reset_recognizer = getattr(self._recognizer, "reset", None)
+            if callable(reset_recognizer):
+                reset_recognizer()  # fresh MediaPipe tracking state and timestamp floor per run
             self._source = source
             self._pipeline.reset()
             self.metrics = Metrics()
             self._last_sequence = -1
+            self._last_timestamp_ms = -1
+            self._generation += 1
             self._running = True
-            self._thread = threading.Thread(target=self._loop, name="engine", daemon=True)
+            self._thread = threading.Thread(target=self._loop, args=(self._generation,), name="engine", daemon=True)
             self._thread.start()
         self._emit({"type": "status", **self.status()})
 
-    def stop(self, reason: str = "Monitoring stopped") -> None:
+    def stop(self, reason: str = "Monitoring stopped", generation: Optional[int] = None) -> None:
+        # The whole teardown holds the lifecycle lock, so a concurrent start()
+        # can never have its new source stopped by an older stop().
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return  # a newer run already replaced the one that asked to stop
             was_running = self._running
             self._running = False
+            self._generation += 1
             thread, self._thread = self._thread, None
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=2)
-        if self._source is not None:
-            self._source.stop()
-            self._source = None
-        self.latest_frame = None
-        self._pipeline.reset()
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(timeout=5)
+            if self._source is not None:
+                self._source.stop()
+                self._source = None
+            self.latest_frame = None
+            self._pipeline.reset()
         if was_running:
             self._emit({"type": "status", **self.status(), "reason": reason})
 
     def status(self) -> dict[str, Any]:
         return {"running": self._running, "error": self.error}
 
-    def _loop(self) -> None:
+    def _loop(self, generation: int) -> None:
         next_at = time.monotonic()
-        while self._running:
-            source = self._source
-            if source is None:
-                break
-            frame = source.latest()
-            if frame is None and source.finished:
+        source = self._source
+        while self._running and self._generation == generation and source is not None:
+            if source.finished:
+                # Camera stopped delivering frames, or the video file ended.
                 self.error = getattr(source, "error", None) or "Frame source finished."
                 break
+            frame = source.latest()
             if frame is not None:
                 try:
                     step = self.step(frame)
@@ -169,7 +179,7 @@ class Engine:
                     log.exception("inference failed")
                     self.error = f"Inference stopped: {error}"
                     break
-                if step is not None:
+                if step is not None and self._generation == generation:
                     self._emit(self._state_event(step))
                     if step.incident_change:
                         self._emit({"type": "incidents", "incidents": [i.to_wire() for i in self._incidents.list()]})
@@ -179,9 +189,11 @@ class Engine:
                 time.sleep(delay)
             else:
                 next_at = time.monotonic()
-        if self._running:
+        if self._running and self._generation == generation:
             # Ended by an error or the end of a file: release resources off-thread.
-            threading.Thread(target=self.stop, args=(self.error or "Stopped",), daemon=True).start()
+            threading.Thread(
+                target=self.stop, args=(self.error or "Stopped", generation), daemon=True
+            ).start()
 
     def _state_event(self, step: StepResult) -> dict[str, Any]:
         landmarks = step.result["landmarks"][0] if step.result["landmarks"] else None

@@ -143,6 +143,10 @@ class Service:
             except CameraError as error:
                 await connection.send(json.dumps({"type": "error", "message": str(error)}))
                 self._broadcast_json({"type": "status", **self.engine.status(), "reason": "Unable to start"})
+            except Exception as error:  # noqa: BLE001 - report any start failure instead of dropping the socket
+                log.exception("start failed")
+                await connection.send(json.dumps({"type": "error", "message": f"Monitoring could not start: {error}"}))
+                self._broadcast_json({"type": "status", **self.engine.status(), "reason": "Unable to start"})
         elif kind == "stop":
             await asyncio.to_thread(self.engine.stop, "Monitoring stopped")
         elif kind == "subscribe-preview":

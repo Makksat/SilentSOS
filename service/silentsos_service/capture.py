@@ -62,7 +62,8 @@ class CameraSource:
         capture = cv2.VideoCapture(self._index, backend)
         if not capture.isOpened():
             raise CameraError(
-                "Camera could not be opened. On macOS allow camera access for the app that runs the service "
+                f"Camera {self._index} could not be opened (wrong index, or no permission). On macOS allow camera access "
+                "for the app that runs the service "
                 "(System Settings > Privacy & Security > Camera)."
             )
         capture.set(cv2.CAP_PROP_FRAME_WIDTH, self._width)
