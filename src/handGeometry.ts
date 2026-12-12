@@ -67,11 +67,17 @@ export function classifyHandGeometry(
   const palmCenter = averagePoint([indexMcp, middleMcp, normalized[13]!, pinkyMcp]);
   const thumbTip = normalized[4]!;
   const thumbTipToCenter = distance(thumbTip, palmCenter) / palmScale;
+  // Position of the thumb tip along the index-to-pinky knuckle axis: 0 at the
+  // index knuckle, 1 at the pinky knuckle, negative outside the index side.
+  // Distance alone cannot separate a relaxed thumb spread beside the index
+  // finger (real frames: 0.83 palm sizes, lateral -0.54) from one tucked
+  // across the palm, so a thumb well outside the index side is extended.
+  const thumbLateral = lateralPosition(thumbTip, indexMcp, pinkyMcp);
   const thumb: FingerState =
-    thumbTipToCenter <= 0.95
-      ? "folded"
-      : thumbTipToCenter >= 1.05
-        ? "extended"
+    thumbTipToCenter >= 1.05 || thumbLateral <= -0.4
+      ? "extended"
+      : thumbTipToCenter <= 0.95 && thumbLateral >= -0.3
+        ? "folded"
         : "uncertain";
 
   const extendedCount = states.filter((state) => state === "extended").length;
@@ -135,6 +141,13 @@ function classifyFinger(
     return "folded";
   }
   return "uncertain";
+}
+
+function lateralPosition(point: HandLandmark, start: HandLandmark, end: HandLandmark): number {
+  const axis = vector(start, end);
+  const lengthSquared = dot(axis, axis);
+  if (lengthSquared <= Number.EPSILON) return 0;
+  return dot(vector(start, point), axis) / lengthSquared;
 }
 
 function jointAngle(first: HandLandmark, vertex: HandLandmark, third: HandLandmark): number {

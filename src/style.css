@@ -117,6 +117,10 @@ h2 { margin-bottom: 0; font-size: 1rem; letter-spacing: -0.015em; }
 
 .video-stage { position: relative; height: clamp(360px, calc(100vh - 190px), 820px); overflow: hidden; border-radius: 10px; background: #030507; border: 1px solid #1c2531; }
 video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); display: block; }
+.hand-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
+.skeleton-toggle { display: flex; align-items: center; gap: 7px; margin-left: auto; color: #cbd3dd; font-size: 0.78rem; cursor: pointer; }
+.skeleton-toggle input { width: 17px; height: 17px; accent-color: var(--green); }
+.skeleton-toggle + .evidence-consent { margin-left: 14px; }
 .video-placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; background: radial-gradient(circle, #121923, #080b10 65%); }
 .video-placeholder[hidden] { display: none; }
 .palm-icon { width: 64px; height: 64px; display: grid; place-items: center; margin-bottom: 14px; border: 1px solid #293445; border-radius: 50%; font-size: 1.8rem; filter: grayscale(1); }
@@ -239,6 +243,7 @@ footer { justify-content: space-between; gap: 16px; margin-top: 9px; color: #687
   .camera-panel, .recognition-panel, .incident-panel { padding: 9px; }
   .button-label { display: none; }
   .evidence-consent { width: 100%; margin-left: 0; }
+  .skeleton-toggle, .skeleton-toggle + .evidence-consent { margin-left: 0; }
   .incident-details { grid-template-columns: 1fr; }
   .evidence-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .incident-topline { align-items: flex-start; flex-direction: column; gap: 5px; }

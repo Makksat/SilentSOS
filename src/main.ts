@@ -35,6 +35,7 @@ import {
   renderTemporalIntelligence,
 } from "./incidentPresentation";
 import { CalibrationTraceRecorder } from "./calibrationTrace";
+import { drawHandSkeleton, skeletonState } from "./handSkeleton";
 
 const INFERENCE_INTERVAL_MS = 100;
 const LOCATION_LABEL = "Demo Zone · Station 01";
@@ -46,6 +47,8 @@ const requireElement = <T extends HTMLElement>(id: string): T => {
 };
 
 const video = requireElement<HTMLVideoElement>("camera");
+const handSkeleton = requireElement<HTMLCanvasElement>("hand-skeleton");
+const skeletonToggle = requireElement<HTMLInputElement>("skeleton-toggle");
 const cameraPanel = requireElement<HTMLElement>("camera-panel");
 const videoPlaceholder = requireElement("video-placeholder");
 const startButton = requireElement<HTMLButtonElement>("start-button");
@@ -254,6 +257,12 @@ function processRecognition(result: GestureRecognizerResult, timestampMs: number
     updateCalibrationUi();
   }
   updateRecognitionUi(processed);
+  drawHandSkeleton(
+    handSkeleton,
+    video,
+    skeletonToggle.checked ? result.landmarks[0] ?? null : null,
+    skeletonState({ phase: processed.phase, criticalStage: processed.criticalStage }),
+  );
   if (processed.criticalConfirmedNow) {
     handleCriticalConfirmation();
   } else if (processed.confirmedNow) {
@@ -267,7 +276,8 @@ function updateRecognitionUi(processed: ProcessedRecognition): void {
   const categoryName = processed.rawGestureName;
   const confidence = processed.rawConfidence;
   const geometrySupportedPalm =
-    processed.geometry.pose === "open-palm" && processed.classifierAgreement === "geometry-support";
+    (processed.geometry.pose === "open-palm" || processed.geometry.pose === "thumb-folded") &&
+    processed.classifierAgreement === "geometry-support";
   const readableGesture = geometrySupportedPalm
     ? "Open palm · geometry supported"
     : categoryName ? categoryName.replaceAll("_", " ") : "No detection";
@@ -791,6 +801,7 @@ function stopMonitoring(label: string): void {
   stopMediaTracks();
   video.srcObject = null;
   recognitionPipeline.reset();
+  drawHandSkeleton(handSkeleton, video, null, "detected");
   updateStoppedUi(label);
   resetRecognitionUi();
 }

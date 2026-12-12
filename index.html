@@ -45,6 +45,7 @@
 
           <div class="video-stage">
             <video id="camera" autoplay muted playsinline aria-label="Live webcam preview"></video>
+            <canvas class="hand-skeleton" id="hand-skeleton" aria-hidden="true"></canvas>
             <div class="video-placeholder" id="video-placeholder">
               <div class="palm-icon" aria-hidden="true">✋</div>
               <p>Camera is off</p>
@@ -57,6 +58,10 @@
             <button class="button primary" id="start-button" type="button" title="Start camera monitoring" aria-label="Start camera monitoring"><span aria-hidden="true">▶</span><span class="button-label">Start</span></button>
             <button class="button secondary" id="stop-button" type="button" title="Stop camera monitoring" aria-label="Stop camera monitoring" disabled><span aria-hidden="true">■</span><span class="button-label">Stop</span></button>
             <button class="button secondary" id="fullscreen-button" type="button" title="Enter fullscreen camera mode" aria-label="Enter fullscreen camera mode"><span aria-hidden="true">⛶</span><span class="button-label">Fullscreen</span></button>
+            <label class="skeleton-toggle" title="Draw the detected hand landmarks over the preview (display only)">
+              <input id="skeleton-toggle" type="checkbox" checked />
+              <span>Hand skeleton</span>
+            </label>
             <label class="evidence-consent" title="Keep bounded timestamped still-frame evidence in memory">
               <input id="evidence-consent" type="checkbox" />
               <span>Evidence <small>Memory only · no audio</small></span>

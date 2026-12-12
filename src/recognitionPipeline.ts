@@ -91,7 +91,11 @@ export class GestureRecognitionPipeline {
     let effectiveGestureName = rawGestureName;
     let effectiveConfidence = rawConfidence;
 
-    if (geometry.pose === "open-palm") {
+    // The standard request accepts any raised open palm: four extended fingers,
+    // whether the thumb is spread or held flat against them. Only the critical
+    // sequence distinguishes the thumb position.
+    const palmGeometry = geometry.pose === "open-palm" || geometry.pose === "thumb-folded";
+    if (palmGeometry) {
       if (classifierIsConflicting) {
         classifierAgreement = "contradictory";
       } else if (rawGestureName === "Open_Palm") {

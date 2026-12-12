@@ -21,9 +21,15 @@ describe("CalibrationTraceRecorder", () => {
 
     const exported = JSON.parse(recorder.toJson()) as {
       containsImages: boolean;
-      entries: unknown[];
+      entries: Array<{
+        classifierAgreement: string;
+        validation: { progress: number; smoothedConfidence: number };
+      }>;
     };
     expect(exported.containsImages).toBe(false);
+    expect(exported.entries[1]?.classifierAgreement).toBe("geometry-support");
+    expect(exported.entries[1]?.validation.progress).toBeGreaterThan(0);
+    expect(exported.entries[1]?.validation.smoothedConfidence).toBeGreaterThan(0.7);
     expect(exported.entries).toHaveLength(2);
     expect(recorder.toJson()).not.toContain("imageBase64");
   });

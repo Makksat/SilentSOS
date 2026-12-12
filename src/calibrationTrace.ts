@@ -5,7 +5,14 @@ export interface CalibrationTraceEntry {
   classifier: { name: string | null; score: number; handedness: string | null };
   tracking: { handId: string | null; continuity: string };
   geometry: ProcessedRecognition["geometry"];
-  validation: { phase: string; elapsedMs: number; resetReason: string };
+  classifierAgreement: ProcessedRecognition["classifierAgreement"];
+  validation: {
+    phase: string;
+    elapsedMs: number;
+    progress: number;
+    smoothedConfidence: number;
+    resetReason: string;
+  };
   critical: { stage: string; stabilityMs: number; resetReason: string };
   imageLandmarks: RecognitionResultLike["landmarks"][number] | null;
   worldLandmarks: NonNullable<RecognitionResultLike["worldLandmarks"]>[number] | null;
@@ -30,9 +37,12 @@ export class CalibrationTraceRecorder {
       },
       tracking: { handId: processed.handId, continuity: processed.handContinuity },
       geometry: processed.geometry,
+      classifierAgreement: processed.classifierAgreement,
       validation: {
         phase: processed.phase,
         elapsedMs: processed.elapsedMs,
+        progress: processed.progress,
+        smoothedConfidence: processed.smoothedConfidence,
         resetReason: processed.lastResetReason,
       },
       critical: {
@@ -58,7 +68,7 @@ export class CalibrationTraceRecorder {
 
   toJson(): string {
     return JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       createdAt: new Date().toISOString(),
       containsImages: false,
       entries: this.entries,

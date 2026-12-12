@@ -97,3 +97,33 @@
 - An opt-in, memory-bounded calibration recorder captures timestamps, numerical image/world landmarks, raw classifier output, geometry, stages, continuity, and reset reasons. It stores no images and supports explicit JSON download and clearing.
 - A clearly labelled manual high-priority assistance button creates or upgrades an immediate simulated critical incident independently of gesture recognition and VLM inference.
 - Automated verification: 51/51 tests across nine files and the production build pass. No real landmark traces were available yet, so both-hand and critical physical acceptance remain unresolved pending exported calibration traces and the required supervised trials.
+
+## Mission 05 checkpoint B — open-palm countdown reset by thumb jitter (branch `fix/left-hand-countdown`)
+
+- Reproduced in automated regression: a confident `Open_Palm` (0.85) whose thumb geometry alternates between extended and folded every 400 ms reached only 18% countdown progress in 15 s and never confirmed, for both mirrored and unmirrored hands. Cause: the critical machine's `thumb-folded` stage set `overridesStandard`, replacing the standard signal with `Critical_Sequence` and resetting the open-palm countdown.
+- Fix: only a completed critical sequence overrides the standard signal. An in-progress sequence no longer cancels the open-palm countdown; critical confirmation still upgrades a recent standard incident instead of duplicating it. Weak-classifier variants (0.50–0.70) with the same thumb jitter now also confirm once.
+- Not confirmed: why the user observed it mainly with the left hand. The jitter mechanism is handedness-agnostic in tests; left-hand thumb posture near the 0.95 fold threshold, swapped MediaPipe handedness on the unmirrored frame, or a competing classifier label remain hypotheses until physical calibration traces are recorded. Thumb-threshold hysteresis and a mirrored inference frame were deliberately not changed without that evidence.
+- Calibration trace schema 2 adds classifier agreement, smoothed confidence, and countdown progress per frame.
+- Verification on 2026-12-12 (working tree including uncommitted VLM output-contract WIP): `npm test` passed 53/53 across nine files; `tsc --noEmit` and `npm run build` passed. Physical both-hand camera acceptance is still required.
+
+## Mission 05 checkpoint C — real left-palm thumb misclassification
+
+- Evidence: the user's live left-hand screenshots were re-run locally through the bundled MediaPipe model (headless, no data left the machine; nothing from them is stored in the repo). Classifier scores matched the live UI (spread palm Open_Palm 0.67, thumb-out 0.51, flat palm 0.59, fist Closed_Fist 0.91). The relaxed spread palm had its thumb only 0.83 palm sizes from the palm center, so the distance-only rule (≤ 0.95 = folded) called it `thumb-folded`. That blocked the geometry rescue for the sub-70% classifier score and kept the critical sequence idle until the thumb was held unusually far out.
+- Fix: thumb state also uses the tip's position along the index-to-pinky knuckle axis. Real frames: spread −0.54, thumb-out −0.94, flat palm ≈0, fist 0.3–0.4. A thumb at ≤ −0.4 is extended; folded requires distance ≤ 0.95 and lateral ≥ −0.3. Re-run on the same frames: spread and thumb-out palms are now `open-palm`, flat palm stays `thumb-folded`, fist unchanged.
+- Mirroring the inference frame was measured and rejected: it raised the spread palm to 0.75 but dropped the thumb-out and flat palms to `None`.
+- Open: a flat palm with the thumb against the index finger still does not start the standard countdown (classifier 0.53–0.59, geometry `thumb-folded`). Accepting it is a product decision pending the user. Evidence is four frames from one person; physical acceptance with both hands is still required.
+- Verification on 2026-12-12: `npm test` 60/60 across nine files; `npm run build` passed.
+
+## Mission 05 checkpoint D — any open palm held five seconds (user decision 2026-12-12)
+
+- The standard countdown now accepts geometry with four extended fingers whether the thumb is spread or flat against them (`thumb-folded` geometry). Only the critical sequence distinguishes thumb position. A confident different gesture (≥ 0.70, e.g. `Thumb_Up`) still blocks acceptance; the dashboard labels a flat palm as geometry supported.
+- Regression tests: flat palm with Open_Palm 0.56 (both orientations) and None 0.62 confirms once at five seconds; a flat palm raised three times for 3 s and lowered for 1 s never confirms; flat-palm geometry with a confident Thumb_Up never starts progress.
+- Known false-alarm surface: any raised palm held still for five seconds, including one held near the face. Not measured physically.
+- Verification on 2026-12-12: `npm test` 65/65 across nine files; `npm run build` passed. Physical camera check pending; nothing committed.
+
+## Mission 05 checkpoint E — hand skeleton overlay
+
+- User live check (2026-12-12): left-hand spread, thumb-out, and flat palms now start the countdown (raw 53–67%, geometry-supported 72%); slight left-hand jitter remains. Fix still uncommitted pending the user's word.
+- Added a toggleable (default on) canvas overlay drawing the 21 MediaPipe landmarks and 21 bones on the preview, mirrored like the video and letterbox-aware. Color: white detected, green counting, amber confirmed/awaiting release, red critical thumb-folded/completed. Display only: it does not affect recognition, and evidence capture draws the raw video, so the overlay is never in captured frames. Cleared on stop.
+- Verification on 2026-12-12: `npm test` 69/69 across ten files; `npm run build` passed; on the running dev server the overlay canvas matches the video box exactly and the toggle renders. Drawing over a live camera was not verified by me (no camera in the automated browser).
+

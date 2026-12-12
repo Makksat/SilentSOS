@@ -3,7 +3,7 @@ import {
   GestureRecognitionPipeline,
   type RecognitionResultLike,
 } from "./recognitionPipeline";
-import { makeHandLandmarks } from "./handLandmarkFixtures";
+import { makeHandLandmarks, makeSpreadThumbPalmLandmarks } from "./handLandmarkFixtures";
 
 const result = (
   gestureName: string | null,
@@ -164,6 +164,128 @@ describe("GestureRecognitionPipeline", () => {
     expect(state.geometry.pose).toBe("uncertain");
     expect(state.phase).toBe("idle");
     expect(state.classifierAgreement).toBe("classifier-only");
+  });
+
+  it.each([
+    { label: "unmirrored", mirrored: false, handedness: "Left" },
+    { label: "mirrored", mirrored: true, handedness: "Right" },
+  ])(
+    "keeps the open-palm countdown when the thumb jitters near the fold threshold ($label hand)",
+    ({ mirrored, handedness }) => {
+      // Regression: a confident Open_Palm whose thumb geometry alternates between
+      // extended and folded every 400 ms used to enter the critical thumb-folded
+      // stage, override the standard signal, and reset the countdown repeatedly.
+      const pipeline = new GestureRecognitionPipeline();
+      let confirmations = 0;
+      let maxProgress = 0;
+      for (let timestampMs = 0; timestampMs <= 15_000; timestampMs += 100) {
+        const pose = Math.floor(timestampMs / 400) % 2 === 0 ? "open-palm" : "thumb-folded";
+        const state = pipeline.processResult(
+          landmarkResult(pose, "Open_Palm", 0.85, mirrored, handedness),
+          timestampMs,
+        );
+        maxProgress = Math.max(maxProgress, state.progress);
+        if (state.confirmedNow) confirmations += 1;
+        expect(state.criticalConfirmedNow).toBe(false);
+      }
+      expect(maxProgress).toBe(1);
+      expect(confirmations).toBe(1);
+    },
+  );
+
+  it.each([false, true])(
+    "confirms a weakly classified relaxed palm with a spread thumb (mirrored: %s)",
+    (mirrored) => {
+      // Live left-hand frames: Open_Palm 0.65-0.67, thumb spread beside the index.
+      const pipeline = new GestureRecognitionPipeline();
+      let confirmations = 0;
+      for (let timestampMs = 0; timestampMs <= 6_000; timestampMs += 100) {
+        const state = pipeline.processResult({
+          gestures: [[{ categoryName: "Open_Palm", score: 0.67 }]],
+          landmarks: [makeSpreadThumbPalmLandmarks(mirrored)],
+          handedness: [[{ categoryName: mirrored ? "Right" : "Left" }]],
+        }, timestampMs);
+        if (state.confirmedNow) confirmations += 1;
+      }
+      expect(confirmations).toBe(1);
+    },
+  );
+
+  it.each([false, true])(
+    "starts the critical sequence from a relaxed spread-thumb palm (mirrored: %s)",
+    (mirrored) => {
+      const pipeline = new GestureRecognitionPipeline();
+      const frame = (landmarks: ReturnType<typeof makeHandLandmarks>, name: string, score: number) => ({
+        gestures: [[{ categoryName: name, score }]],
+        landmarks: [landmarks],
+        handedness: [[{ categoryName: "Left" }]],
+      });
+      let timestampMs = 0;
+      for (; timestampMs <= 500; timestampMs += 100) {
+        pipeline.processResult(frame(makeSpreadThumbPalmLandmarks(mirrored), "Open_Palm", 0.67), timestampMs);
+      }
+      for (; timestampMs <= 1_000; timestampMs += 100) {
+        pipeline.processResult(frame(makeHandLandmarks("thumb-folded", mirrored), "Open_Palm", 0.6), timestampMs);
+      }
+      let confirmed = false;
+      for (; timestampMs <= 1_500; timestampMs += 100) {
+        confirmed ||= pipeline.processResult(
+          frame(makeHandLandmarks("closed-fist", mirrored), "Closed_Fist", 0.91),
+          timestampMs,
+        ).criticalConfirmedNow;
+      }
+      expect(confirmed).toBe(true);
+    },
+  );
+
+  it.each([
+    { label: "Open_Palm", score: 0.56, mirrored: false },
+    { label: "Open_Palm", score: 0.56, mirrored: true },
+    { label: "None", score: 0.62, mirrored: false },
+  ])(
+    "confirms a flat palm with the thumb against the fingers held for five seconds ($label, mirrored: $mirrored)",
+    ({ label, score, mirrored }) => {
+      const pipeline = new GestureRecognitionPipeline();
+      let confirmations = 0;
+      for (let timestampMs = 0; timestampMs <= 6_000; timestampMs += 100) {
+        const state = pipeline.processResult(
+          landmarkResult("thumb-folded", label, score, mirrored),
+          timestampMs,
+        );
+        if (state.confirmedNow) confirmations += 1;
+        expect(state.criticalConfirmedNow).toBe(false);
+      }
+      expect(confirmations).toBe(1);
+    },
+  );
+
+  it("does not confirm a flat palm raised briefly near the face", () => {
+    const pipeline = new GestureRecognitionPipeline();
+    let confirmations = 0;
+    let timestampMs = 0;
+    for (let repeat = 0; repeat < 3; repeat += 1) {
+      const raisedUntil = timestampMs + 3_000;
+      for (; timestampMs <= raisedUntil; timestampMs += 100) {
+        if (pipeline.processResult(landmarkResult("thumb-folded", "Open_Palm", 0.56), timestampMs).confirmedNow) {
+          confirmations += 1;
+        }
+      }
+      const loweredUntil = timestampMs + 1_000;
+      for (; timestampMs <= loweredUntil; timestampMs += 100) {
+        if (pipeline.processResult(result(null, 0), timestampMs).confirmedNow) confirmations += 1;
+      }
+    }
+    expect(confirmations).toBe(0);
+  });
+
+  it("does not let flat-palm geometry override a confident different gesture", () => {
+    const pipeline = new GestureRecognitionPipeline();
+    let maxProgress = 0;
+    for (let timestampMs = 0; timestampMs <= 6_000; timestampMs += 100) {
+      const state = pipeline.processResult(landmarkResult("thumb-folded", "Thumb_Up", 0.8), timestampMs);
+      maxProgress = Math.max(maxProgress, state.progress);
+    }
+    expect(maxProgress).toBe(0);
   });
 
   it("confirms the full critical sequence but not a standalone closed fist", () => {
