@@ -35,6 +35,18 @@ def main() -> None:
         "--distress-shadow", nargs="?", const="default", metavar="MODEL_JSON",
         help="EXPERIMENTAL: run the learned pose classifier as a shadow signal (reports only, never alerts)",
     )
+    audio = parser.add_mutually_exclusive_group()
+    audio.add_argument(
+        "--audio-file", type=Path, metavar="WAV",
+        help="EXPERIMENTAL: replay a WAV file through the audio event detector (advisory only, never alerts)",
+    )
+    audio.add_argument(
+        "--audio-mic", action="store_true",
+        help="EXPERIMENTAL, OFF by default: listen to the microphone for audio events (advisory only; audio is "
+             "never stored). Check the legal basis first (workplace audio); needs 'sounddevice' and macOS "
+             "Microphone permission for the terminal app",
+    )
+    parser.add_argument("--audio-device", help="microphone device name or index for --audio-mic")
     parser.add_argument("--skip-camera-check", action="store_true", help="do not open the camera once at startup")
     args = parser.parse_args()
 
@@ -70,11 +82,30 @@ def main() -> None:
         shadow = ShadowDistress.from_file(path)
         log.info("EXPERIMENTAL shadow distress classifier ON (%s); alerts still come only from the rules", path.name)
 
+    audio_monitor = None
+    if args.audio_file or args.audio_mic:
+        from .audio.detector import DetectorConfig
+        from .audio.monitor import AudioMonitor
+        from .audio.source import WavFileAudioSource, open_microphone
+        from .audio.yamnet import YamnetClassifier, load_thresholds
+
+        if args.audio_mic:
+            device = int(args.audio_device) if args.audio_device and args.audio_device.isdigit() else args.audio_device
+            audio_factory = lambda: open_microphone(enabled=True, device=device)  # noqa: E731
+            label = "microphone"
+            log.warning("EXPERIMENTAL microphone audio events ON (advisory only, audio kept in memory, never stored)")
+        else:
+            audio_factory = lambda: WavFileAudioSource(args.audio_file, realtime=True)  # noqa: E731
+            label = "file"
+            log.info("EXPERIMENTAL audio events from %s (advisory only)", args.audio_file.name)
+        audio_monitor = AudioMonitor(audio_factory, YamnetClassifier(),
+                                     DetectorConfig(thresholds=load_thresholds()), label=label)
+
     def source_factory():
         return VideoFileSource(args.video, realtime=True) if args.video else CameraSource(args.camera)
 
     service = Service(
-        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow),
+        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow, audio=audio_monitor),
         source_factory=source_factory,
         incidents=incidents,
         allowed_origins=DEFAULT_ORIGINS + tuple(args.origin or ()),

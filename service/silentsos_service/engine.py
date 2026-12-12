@@ -74,6 +74,7 @@ class Engine:
         emit: Callable[[dict[str, Any]], None] = lambda _event: None,
         interval_ms: int = INFERENCE_INTERVAL_MS,
         shadow: Optional[Any] = None,
+        audio: Optional[Any] = None,
     ) -> None:
         self._recognizer = recognizer
         self._incidents = incidents
@@ -82,6 +83,8 @@ class Engine:
         self._pipeline = GestureRecognitionPipeline()
         # Optional experimental classifier (ShadowDistress). Reports only; never alerts.
         self._shadow = shadow
+        # Optional advisory audio monitor (AudioMonitor). Reported in state events only.
+        self._audio = audio
         self.metrics = Metrics()
         self._source: Optional[FrameSource] = None
         self._thread: Optional[threading.Thread] = None
@@ -150,6 +153,8 @@ class Engine:
             self._running = True
             self._thread = threading.Thread(target=self._loop, args=(self._generation,), name="engine", daemon=True)
             self._thread.start()
+        if self._audio is not None:
+            self._audio.start()  # never raises; failures show up in its snapshot
         self._emit({"type": "status", **self.status()})
 
     def stop(self, reason: str = "Monitoring stopped", generation: Optional[int] = None) -> None:
@@ -169,6 +174,8 @@ class Engine:
                 self._source = None
             self.latest_frame = None
             self._pipeline.reset()
+            if self._audio is not None:
+                self._audio.stop()  # drops buffered audio, scores and recent events
         if was_running:
             self._emit({"type": "status", **self.status(), "reason": reason})
 
@@ -207,8 +214,18 @@ class Engine:
                 target=self.stop, args=(self.error or "Stopped", generation), daemon=True
             ).start()
 
+    def _audio_snapshot(self) -> Optional[dict[str, Any]]:
+        if self._audio is None:
+            return None
+        try:
+            return self._audio.snapshot()
+        except Exception:  # noqa: BLE001 - advisory; must never break the state stream
+            log.exception("audio snapshot failed")
+            return None
+
     def _state_event(self, step: StepResult) -> dict[str, Any]:
         landmarks = step.result["landmarks"][0] if step.result["landmarks"] else None
+        audio = self._audio_snapshot()
         return {
             "type": "state",
             "timestampMs": step.frame.timestamp_ms,
@@ -218,4 +235,5 @@ class Engine:
             "frame": {"width": step.frame.width, "height": step.frame.height},
             "metrics": {**self.metrics.snapshot(), "latencyMs": step.latency_ms},
             **({"shadowDistress": step.shadow} if step.shadow is not None else {}),
+            **({"audio": audio} if audio is not None else {}),
         }
