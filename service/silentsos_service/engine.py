@@ -63,6 +63,7 @@ class StepResult:
     latency_ms: float
     total_ms: float
     incident_change: Optional[str]  # "standard" | "critical" | None
+    shadow: Optional[dict[str, Any]] = None
 
 
 class Engine:
@@ -72,12 +73,15 @@ class Engine:
         incidents: IncidentStore,
         emit: Callable[[dict[str, Any]], None] = lambda _event: None,
         interval_ms: int = INFERENCE_INTERVAL_MS,
+        shadow: Optional[Any] = None,
     ) -> None:
         self._recognizer = recognizer
         self._incidents = incidents
         self._emit = emit
         self._interval_s = interval_ms / 1000
         self._pipeline = GestureRecognitionPipeline()
+        # Optional experimental classifier (ShadowDistress). Reports only; never alerts.
+        self._shadow = shadow
         self.metrics = Metrics()
         self._source: Optional[FrameSource] = None
         self._thread: Optional[threading.Thread] = None
@@ -110,10 +114,18 @@ class Engine:
         elif processed.confirmed_now:
             self._incidents.create("standard", "gesture")
             change = "standard"
+        shadow = None
+        if self._shadow is not None:
+            # After the incident decision on purpose: the shadow result cannot influence it.
+            try:
+                landmarks = result["landmarks"][0] if result.get("landmarks") else None
+                shadow = self._shadow.observe(landmarks, frame.timestamp_ms, aspect, processed.hand_id)
+            except Exception:  # noqa: BLE001 - experimental; must never break monitoring
+                log.exception("shadow distress classifier failed")
         total_ms = (time.perf_counter() - started) * 1000
         self.metrics.record(latency_ms, total_ms)
         self.latest_frame = frame
-        return StepResult(processed, result, frame, latency_ms, total_ms, change)
+        return StepResult(processed, result, frame, latency_ms, total_ms, change, shadow)
 
     # Background loop ------------------------------------------------------------
     @property
@@ -205,4 +217,5 @@ class Engine:
             "landmarks": [{"x": p["x"], "y": p["y"]} for p in landmarks] if landmarks else None,
             "frame": {"width": step.frame.width, "height": step.frame.height},
             "metrics": {**self.metrics.snapshot(), "latencyMs": step.latency_ms},
+            **({"shadowDistress": step.shadow} if step.shadow is not None else {}),
         }

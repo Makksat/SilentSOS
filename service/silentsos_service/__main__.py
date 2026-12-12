@@ -31,6 +31,10 @@ def main() -> None:
         "--notify-config", type=Path, default=DEFAULT_CONFIG_PATH,
         help="optional JSON with ntfy url/topic/token for phone alerts (env SILENTSOS_NTFY_* override; off if unset)",
     )
+    parser.add_argument(
+        "--distress-shadow", nargs="?", const="default", metavar="MODEL_JSON",
+        help="EXPERIMENTAL: run the learned pose classifier as a shadow signal (reports only, never alerts)",
+    )
     parser.add_argument("--skip-camera-check", action="store_true", help="do not open the camera once at startup")
     args = parser.parse_args()
 
@@ -58,12 +62,19 @@ def main() -> None:
         log.info("Phone alerts off (no ntfy url/topic configured)")
     incidents = IncidentStore(args.db, notifier=notifier)
     recognizer = GestureRecognizer(args.model)
+    shadow = None
+    if args.distress_shadow:
+        from .distress.shadow import DEFAULT_MODEL, ShadowDistress
+
+        path = DEFAULT_MODEL if args.distress_shadow == "default" else Path(args.distress_shadow)
+        shadow = ShadowDistress.from_file(path)
+        log.info("EXPERIMENTAL shadow distress classifier ON (%s); alerts still come only from the rules", path.name)
 
     def source_factory():
         return VideoFileSource(args.video, realtime=True) if args.video else CameraSource(args.camera)
 
     service = Service(
-        engine_factory=lambda emit: Engine(recognizer, incidents, emit),
+        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow),
         source_factory=source_factory,
         incidents=incidents,
         allowed_origins=DEFAULT_ORIGINS + tuple(args.origin or ()),
