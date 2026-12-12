@@ -163,7 +163,6 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .metric-card { padding: 8px; border: 1px solid #202a37; border-radius: 8px; background: rgba(7, 10, 15, 0.4); min-width: 0; }
 .metric-card span { display: block; margin-bottom: 5px; color: var(--muted); font-size: 0.75rem; }
 .metric-card strong { display: block; overflow-wrap: anywhere; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.metric-card.vlm-card { grid-column: 1 / -1; }
 .diagnostics { margin-top: 12px; border-top: 1px solid #202a37; color: var(--muted); font-size: 0.78rem; }
 .diagnostics summary { padding: 12px 2px 2px; cursor: pointer; color: #aeb8c5; font-weight: 700; }
 .diagnostics dl { margin: 10px 0 0; display: grid; gap: 5px; }
@@ -195,17 +194,6 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .incident-details span { display: block; color: var(--muted); font-size: 0.72rem; margin-bottom: 4px; }
 .incident-details strong { font-size: 0.85rem; }
 .critical-disclaimer { margin: 10px 0 0; color: #ff9a9c; font-size: 0.76rem; }
-.intelligence-block { margin-top: 12px; padding: 12px; border: 1px solid #293546; border-radius: 9px; background: #0d131c; }
-.intelligence-block.pending, .intelligence-block.analyzing { border-color: rgba(255, 190, 92, 0.28); }
-.intelligence-block.completed { border-color: rgba(65, 214, 163, 0.25); }
-.intelligence-block.failed, .intelligence-block.unavailable { border-color: rgba(255, 91, 94, 0.22); }
-.intelligence-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.intelligence-heading strong { font-size: 0.82rem; }
-.intelligence-heading span { color: var(--muted); font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.06em; }
-.intelligence-block p, .intelligence-block ul { margin: 0 0 8px; color: #c9d1dc; font-size: 0.82rem; line-height: 1.45; }
-.intelligence-block ul { padding-left: 18px; }
-.intelligence-block small { display: block; margin-top: 5px; color: var(--muted); font-size: 0.72rem; }
-.intelligence-block .intelligence-limit { color: var(--muted); }
 .evidence-block { margin-top: 12px; padding: 12px; border: 1px solid #293546; border-radius: 9px; background: #0d131c; }
 .evidence-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .evidence-heading strong { font-size: 0.82rem; }

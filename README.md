@@ -11,21 +11,18 @@ MediaPipe canned classifications remain primary. A conservative landmark classif
 
 ## Run
 
-Requirements: Node.js 20.19+, Ollama 0.30+ for optional local intelligence, and a browser with webcam support.
+Requirements: Node.js 20.19+ and a browser with webcam support.
 
 ```bash
-npm install
-ollama serve
+npm ci --ignore-scripts
 npm run dev
 ```
 
-If Ollama is already running, omit `ollama serve`. Confirm that `qwen3.5:0.8b` is installed with `ollama list`. No internet connection is needed at runtime after npm dependencies, MediaPipe assets, and the Ollama model are installed locally.
+No internet connection is needed at runtime after npm dependencies and the bundled MediaPipe assets are installed locally.
 
 Open the printed `http://127.0.0.1:5173` URL, select **Start monitoring**, allow camera access, and hold one open palm in view until five seconds of validated evidence has accumulated.
 
-When local Ollama is running with `qwen3.5:0.8b` or `qwen3-vl:2b-instruct`, SilentSOS analyzes one resized confirmation frame through the narrow `/api/vlm/analyze` development route. The alert is created first and remains fully operational when Ollama is stopped or unavailable. Images are never sent to a cloud service or persisted.
-
-With evidence consent enabled, three to five chronological frames are analyzed after post-event collection through one queued local request. Output is limited to observable before/during/after context and explicitly excludes unsupported motion, demographics, identity, emotional or medical diagnosis, danger, criminal activity, and intent claims. Sparse frames are never represented as continuous understanding.
+The optional local VLM (Ollama) contextual reports were removed on 2026-12-12: they were slow, rarely available, and never part of the alert path. See `docs/project-memory/DECISIONS.md` for the reason and how to restore them from git history.
 
 Optional incident evidence is disabled by default. When explicitly enabled, the browser keeps a bounded 1 FPS still-frame buffer in memory and shows available pre/post-event frames. This is a timestamped frame fallback, not recorded video; it requests no microphone and clears frames on deletion, consent withdrawal, monitoring stop, reload, retention expiry, or capacity eviction. Genuine playable incident video is not included in v1.0 because a reliable pre/post clip could not be physically verified.
 
@@ -33,7 +30,6 @@ Optional incident evidence is disabled by default. When explicitly enabled, the 
 
 - Continuous local MediaPipe CPU gesture inference at approximately 10 FPS.
 - Deterministic temporal state machines create alerts independently of AI.
-- Event-triggered Ollama requests use one serialized local queue and bounded resized frames.
 - No cloud service, microphone, authentication, database, or real emergency integration.
 - Incident evidence is consent-based, memory-bounded, and never written to localStorage.
 - Dispatch is always simulated.
@@ -46,7 +42,7 @@ npm run build
 npm run preview
 ```
 
-The local VLM gateway is available with `npm run dev`. `npm run preview` verifies the static production build only and reports local intelligence as unavailable.
+`npm run preview` serves the static production build.
 
 ### Physical camera check
 
@@ -57,15 +53,13 @@ The local VLM gateway is available with `npm run dev`. `npm run preview` verifie
 5. Confirm exactly one simulated incident appears after 5.0 seconds of validated evidence. Brief confidence drops may pause the evidence timer, so wall time can be slightly longer.
 6. Keep holding the gesture and confirm no duplicate appears. Lower the hand for at least 500 ms, then repeat to confirm rearming.
 7. Show a closed fist during a new validation and confirm progress resets with `conflicting-gesture`. Use **Acknowledge**, **Resolve**, and **Stop**; confirm the status updates and camera indicator turns off.
-8. With Ollama running, confirm the incident moves through **Pending**, **Analyzing**, then **Completed**, and displays a real model name, latency, token counts, and one analyzed frame. Repeat with Ollama stopped and confirm the incident still appears immediately with **Unavailable** intelligence.
-9. Optionally enable still-frame evidence before monitoring. After an incident, wait 15 seconds and confirm the gallery is explicitly labeled as still frames—not video—then test frame download and deletion. Confirm disabling consent or stopping monitoring clears temporary frames.
-10. Test both hands while watching **Geometric pose** and **Classifier agreement**. Confirm an unrelated two-finger gesture and ordinary closed fist do not advance standard validation.
-11. For experimental critical assistance, hold an open palm until **Open palm registered**, fold the thumb naturally across the palm while keeping four fingers extended until **Thumb folded**, then close the fingers within ten seconds. Each stage needs roughly 250 ms of stable evidence; uncertainty up to 700 ms is tolerated. Confirm a red critical incident is created. If a recent standard incident already exists, confirm it is upgraded instead of duplicated.
-12. With evidence consent enabled, wait for post-event collection and confirm temporal analysis shows actual sampled-frame count, timestamps-derived ordering, model latency, and tokens.
+8. Optionally enable still-frame evidence before monitoring. After an incident, wait 15 seconds and confirm the gallery is explicitly labeled as still frames—not video—then test frame download and deletion. Confirm disabling consent or stopping monitoring clears temporary frames.
+9. Test both hands while watching **Geometric pose** and **Classifier agreement**. Confirm an unrelated two-finger gesture and ordinary closed fist do not advance standard validation.
+10. For experimental critical assistance, hold an open palm until **Open palm registered**, fold the thumb naturally across the palm while keeping four fingers extended until **Thumb folded**, then close the fingers within ten seconds. Each stage needs roughly 250 ms of stable evidence; uncertainty up to 700 ms is tolerated. Confirm a red critical incident is created. If a recent standard incident already exists, confirm it is upgraded instead of duplicated.
 
 This procedure requires a person and physical webcam. Automated tests do not claim to validate camera hardware or measured inference performance.
 
-The model and WebAssembly runtime are served from `public/models` and `public/wasm`; no runtime CDN is used. Video is processed in the browser and is never uploaded or continuously recorded. Optional still-frame evidence remains memory-only. Only simulated incident metadata and AI-generated text observations are kept in `localStorage`.
+The model and WebAssembly runtime are served from `public/models` and `public/wasm`; no runtime CDN is used. Video is processed in the browser and is never uploaded or continuously recorded. Optional still-frame evidence remains memory-only. Only simulated incident metadata is kept in `localStorage`; reports stored by the removed local VLM are left untouched and are no longer shown.
 
 This hackathon prototype is not a certified emergency detection system and never contacts real emergency services.
 

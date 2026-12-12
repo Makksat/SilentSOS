@@ -8,13 +8,7 @@ import {
   GestureRecognitionPipeline,
   type ProcessedRecognition,
 } from "./recognitionPipeline";
-import {
-  LocalIntelligenceError,
-  analyzeLocalFrame,
-  analyzeLocalFrames,
-  captureAnalysisFrame,
-  fetchIntelligenceStatus,
-} from "./localIntelligence";
+import { captureEvidenceFrame as captureEvidenceImage } from "./frameCapture";
 import {
   FrameEvidenceBuffer,
   selectEvidencePreviewFrames,
@@ -26,14 +20,8 @@ import {
   loadIncidentHistory,
   type AssistanceLevel,
   type Incident,
-  type IncidentIntelligence,
   type IncidentStatus,
-  type IncidentTemporalIntelligence,
 } from "./incidentHistory";
-import {
-  renderIncidentIntelligence,
-  renderTemporalIntelligence,
-} from "./incidentPresentation";
 import { CalibrationTraceRecorder } from "./calibrationTrace";
 import { drawHandSkeleton, skeletonState } from "./handSkeleton";
 
@@ -76,9 +64,6 @@ const diagnosticEvidence = requireElement("diagnostic-evidence");
 const diagnosticReset = requireElement("diagnostic-reset");
 const diagnosticHand = requireElement("diagnostic-hand");
 const diagnosticPerformance = requireElement("diagnostic-performance");
-const diagnosticVlm = requireElement("diagnostic-vlm");
-const diagnosticVlmCalls = requireElement("diagnostic-vlm-calls");
-const diagnosticAnalyzedFrames = requireElement("diagnostic-analyzed-frames");
 const diagnosticBuffer = requireElement("diagnostic-buffer");
 const evidenceConsent = requireElement<HTMLInputElement>("evidence-consent");
 const diagnosticGeometry = requireElement("diagnostic-geometry");
@@ -111,9 +96,6 @@ let inferenceInProgress = false;
 let lastInferenceStartedAt = -Infinity;
 let lastInferenceCompletedAt: number | null = null;
 let smoothedFps: number | null = null;
-let vlmQueue: Promise<void> = Promise.resolve();
-let vlmCallCount = 0;
-let analyzedFrameCount = 0;
 let frameCaptureIntervalId: number | null = null;
 const incidentHistory = loadIncidentHistory(localStorage);
 let incidents = incidentHistory.incidents;
@@ -134,7 +116,6 @@ window.addEventListener("beforeunload", stopMediaTracks);
 renderIncidents();
 if (incidentHistory.warning) showError(incidentHistory.warning);
 if (incidentHistory.requiresMigration && canPersistIncidentHistory) saveIncidents();
-void refreshIntelligenceStatus();
 
 if (typeof cameraPanel.requestFullscreen !== "function") {
   fullscreenButton.disabled = true;
@@ -268,7 +249,6 @@ function processRecognition(result: GestureRecognizerResult, timestampMs: number
   } else if (processed.confirmedNow) {
     const incident = createIncident("standard");
     if (evidenceConsent.checked) startIncidentEvidence(incident.id);
-    queueIncidentAnalysis(incident.id);
   }
 }
 
@@ -349,7 +329,6 @@ function createIncident(
     dispatch: "simulated",
     level,
     criticalConfirmedAt: level === "critical" ? new Date().toISOString() : undefined,
-    intelligence: { state: "pending" },
   };
   incidents = [incident, ...incidents].slice(0, 20);
   saveIncidents();
@@ -381,69 +360,6 @@ function handleCriticalConfirmation(trigger: "gesture" | "manual" = "gesture"): 
 
   const incident = createIncident("critical", trigger);
   if (evidenceConsent.checked) startIncidentEvidence(incident.id);
-  queueIncidentAnalysis(incident.id);
-}
-
-function queueIncidentAnalysis(incidentId: string): void {
-  let imageBase64: string;
-  try {
-    imageBase64 = captureAnalysisFrame(video);
-  } catch (error) {
-    updateIncidentIntelligence(incidentId, {
-      state: "failed",
-      error: error instanceof Error ? error.message : "Confirmation frame capture failed",
-    });
-    return;
-  }
-
-  vlmQueue = vlmQueue
-    .catch(() => undefined)
-    .then(() => analyzeIncidentFrame(incidentId, imageBase64));
-}
-
-async function analyzeIncidentFrame(incidentId: string, imageBase64: string): Promise<void> {
-  updateIncidentIntelligence(incidentId, { state: "analyzing" });
-  vlmCallCount += 1;
-  diagnosticVlmCalls.textContent = String(vlmCallCount);
-
-  try {
-    const result = await analyzeLocalFrame(imageBase64);
-    analyzedFrameCount += result.metrics.analyzedFrames;
-    diagnosticAnalyzedFrames.textContent = String(analyzedFrameCount);
-    diagnosticVlm.textContent = `${result.model} · available`;
-    updateIncidentIntelligence(incidentId, {
-      state: "completed",
-      model: result.model,
-      observations: result.observations,
-      metrics: result.metrics,
-    });
-  } catch (error) {
-    const unavailable = error instanceof LocalIntelligenceError && error.unavailable;
-    updateIncidentIntelligence(incidentId, {
-      state: unavailable ? "unavailable" : "failed",
-      error: error instanceof Error ? error.message : "Local analysis failed",
-    });
-    if (unavailable) diagnosticVlm.textContent = "Unavailable";
-  }
-}
-
-function updateIncidentIntelligence(incidentId: string, intelligence: IncidentIntelligence): void {
-  incidents = incidents.map((incident) =>
-    incident.id === incidentId ? { ...incident, intelligence } : incident);
-  saveIncidents();
-  renderIncidents();
-}
-
-async function refreshIntelligenceStatus(): Promise<void> {
-  diagnosticVlm.textContent = "Checking…";
-  try {
-    const status = await fetchIntelligenceStatus();
-    diagnosticVlm.textContent = status.available && status.model
-      ? `${status.model} · available`
-      : "Unavailable";
-  } catch {
-    diagnosticVlm.textContent = "Unavailable";
-  }
 }
 
 function handleIncidentAction(event: Event): void {
@@ -457,7 +373,6 @@ function handleIncidentAction(event: Event): void {
       ? {
           ...incident,
           evidence: deletedEvidence("Deleted by operator"),
-          temporalIntelligence: pendingTemporalFailure("Evidence deleted before temporal analysis"),
         }
       : incident);
     updateBufferDiagnostic();
@@ -513,8 +428,6 @@ function renderIncidentCardSafely(incident: Incident, index: number): string {
             <div><span>Dispatch</span><strong>Simulated only</strong></div>
           </div>
           ${level === "critical" ? "<p class=\"critical-disclaimer\">Application-defined priority notification; not proof of danger and no emergency service is contacted.</p>" : ""}
-          ${renderIncidentIntelligence(incident.intelligence)}
-          ${renderTemporalIntelligence(incident.temporalIntelligence)}
           ${renderIncidentEvidence(incident)}
           <div class="incident-actions">
             <button type="button" data-action="acknowledge" data-incident-id="${escapeHtml(incident.id)}" ${incident.status !== "new" ? "disabled" : ""}>Acknowledge</button>
@@ -645,7 +558,7 @@ function startFrameCapture(): void {
 function captureEvidenceFrame(): void {
   if (!isMonitoring || !evidenceConsent.checked) return;
   try {
-    const imageBase64 = captureAnalysisFrame(video);
+    const imageBase64 = captureEvidenceImage(video);
     const update = frameEvidenceBuffer.addFrame({
       capturedAt: Date.now(),
       imageBase64,
@@ -660,14 +573,12 @@ function captureEvidenceFrame(): void {
           return {
             ...incident,
             evidence: deletedEvidence("Automatically cleared after retention limit"),
-            temporalIntelligence: pendingTemporalFailure("Evidence expired before temporal analysis"),
           };
         }
         return incident;
       });
       saveIncidents();
       renderIncidents();
-      update.completedIncidentIds.forEach(queueTemporalIncidentAnalysis);
     }
     updateBufferDiagnostic();
   } catch {
@@ -682,14 +593,12 @@ function startIncidentEvidence(incidentId: string): void {
       return {
         ...incident,
         evidence: frameEvidenceBuffer.getMetadata(incidentId),
-        temporalIntelligence: { state: "pending" },
       };
     }
     if (evictedIds.includes(incident.id)) {
       return {
         ...incident,
         evidence: deletedEvidence("Automatically cleared to enforce memory limit"),
-        temporalIntelligence: pendingTemporalFailure("Evidence evicted before temporal analysis"),
       };
     }
     return incident;
@@ -697,61 +606,6 @@ function startIncidentEvidence(incidentId: string): void {
   saveIncidents();
   renderIncidents();
   updateBufferDiagnostic();
-}
-
-function queueTemporalIncidentAnalysis(incidentId: string): void {
-  const frames = selectEvidencePreviewFrames(frameEvidenceBuffer.getFrames(incidentId), 5);
-  if (frames.length < 3) {
-    updateIncidentTemporalIntelligence(incidentId, {
-      state: "failed",
-      error: "Fewer than three timestamped frames were available",
-    });
-    return;
-  }
-  const inputs = frames.map((frame) => ({
-    timestamp: new Date(frame.capturedAt).toISOString(),
-    imageBase64: frame.imageBase64,
-  }));
-  vlmQueue = vlmQueue
-    .catch(() => undefined)
-    .then(() => analyzeTemporalIncidentFrames(incidentId, inputs));
-}
-
-async function analyzeTemporalIncidentFrames(
-  incidentId: string,
-  frames: Array<{ timestamp: string; imageBase64: string }>,
-): Promise<void> {
-  updateIncidentTemporalIntelligence(incidentId, { state: "analyzing" });
-  vlmCallCount += 1;
-  diagnosticVlmCalls.textContent = String(vlmCallCount);
-  try {
-    const result = await analyzeLocalFrames(frames);
-    analyzedFrameCount += result.metrics.analyzedFrames;
-    diagnosticAnalyzedFrames.textContent = String(analyzedFrameCount);
-    updateIncidentTemporalIntelligence(incidentId, {
-      state: "completed",
-      model: result.model,
-      observations: result.observations,
-      metrics: result.metrics,
-    });
-  } catch (error) {
-    const unavailable = error instanceof LocalIntelligenceError && error.unavailable;
-    updateIncidentTemporalIntelligence(incidentId, {
-      state: unavailable ? "unavailable" : "failed",
-      error: error instanceof Error ? error.message : "Local temporal analysis failed",
-    });
-  }
-}
-
-function updateIncidentTemporalIntelligence(
-  incidentId: string,
-  temporalIntelligence: IncidentTemporalIntelligence,
-): void {
-  incidents = incidents.map((incident) => incident.id === incidentId
-    ? { ...incident, temporalIntelligence }
-    : incident);
-  saveIncidents();
-  renderIncidents();
 }
 
 function clearAllFrameEvidence(note: string): void {
@@ -763,7 +617,6 @@ function clearAllFrameEvidence(note: string): void {
       ? {
           ...incident,
           evidence: deletedEvidence(note),
-          temporalIntelligence: pendingTemporalFailure("Evidence cleared before temporal analysis"),
         }
       : incident);
     saveIncidents();
@@ -781,10 +634,6 @@ function updateBufferDiagnostic(): void {
 
 function deletedEvidence(note: string): EvidenceMetadata {
   return { state: "deleted", frameCount: 0, durationMs: 0, byteSize: 0, complete: false, note };
-}
-
-function pendingTemporalFailure(error: string): IncidentTemporalIntelligence | undefined {
-  return { state: "failed", error };
 }
 
 function estimateBase64Bytes(value: string): number {

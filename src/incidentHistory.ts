@@ -1,33 +1,9 @@
-import type {
-  IntelligenceMetrics,
-  IntelligenceState,
-  TemporalObservations,
-  VisualObservations,
-} from "./localIntelligence";
 import type { EvidenceMetadata } from "./frameEvidence";
 
 export const INCIDENT_STORAGE_KEY = "silentsos.incidents.v1";
 
 export type IncidentStatus = "new" | "acknowledged" | "resolved";
 export type AssistanceLevel = "standard" | "critical";
-
-export interface IncidentIntelligence {
-  state: IntelligenceState;
-  model?: string;
-  observations?: VisualObservations;
-  metrics?: IntelligenceMetrics;
-  error?: string;
-  legacy?: unknown;
-}
-
-export interface IncidentTemporalIntelligence {
-  state: IntelligenceState;
-  model?: string;
-  observations?: TemporalObservations;
-  metrics?: IntelligenceMetrics;
-  error?: string;
-  legacy?: unknown;
-}
 
 export interface Incident {
   id: string;
@@ -39,9 +15,7 @@ export interface Incident {
   dispatch: "simulated";
   level?: AssistanceLevel;
   criticalConfirmedAt?: string;
-  intelligence?: IncidentIntelligence;
   evidence?: EvidenceMetadata & { legacy?: unknown };
-  temporalIntelligence?: IncidentTemporalIntelligence;
 }
 
 export interface IncidentHistoryLoadResult {
@@ -53,14 +27,6 @@ export interface IncidentHistoryLoadResult {
 
 type StorageReader = Pick<Storage, "getItem">;
 type UnknownRecord = Record<string, unknown>;
-
-const INTELLIGENCE_STATES: readonly IntelligenceState[] = [
-  "pending",
-  "analyzing",
-  "completed",
-  "failed",
-  "unavailable",
-];
 
 export function loadIncidentHistory(storage: StorageReader): IncidentHistoryLoadResult {
   let raw: string | null;
@@ -136,8 +102,8 @@ function normalizeIncident(value: unknown): { incident: Incident; changed: boole
     return null;
   }
 
-  const intelligence = normalizeIncidentIntelligence(value.intelligence);
-  const temporal = normalizeTemporalIntelligence(value.temporalIntelligence);
+  // Reports from the removed local VLM (`intelligence`, `temporalIntelligence`)
+  // are kept as stored, unvalidated and unrendered, so no history is lost.
   const evidence = normalizeEvidence(value.evidence);
   const level = value.level === "critical" || value.level === "standard"
     ? value.level
@@ -162,103 +128,9 @@ function normalizeIncident(value: unknown): { incident: Incident; changed: boole
       criticalConfirmedAt: typeof value.criticalConfirmedAt === "string"
         ? value.criticalConfirmedAt
         : undefined,
-      intelligence: intelligence.value,
-      temporalIntelligence: temporal.value,
       evidence: evidence.value,
     },
-    changed: levelChanged || triggerChanged || intelligence.changed || temporal.changed || evidence.changed,
-  };
-}
-
-function normalizeIncidentIntelligence(value: unknown): {
-  value: IncidentIntelligence;
-  changed: boolean;
-} {
-  if (value === undefined || value === null) {
-    return {
-      value: historicalUnavailable("No historical local AI report was stored for this incident."),
-      changed: true,
-    };
-  }
-  if (!isRecord(value) || !isIntelligenceState(value.state)) {
-    return {
-      value: historicalUnavailable("Historical local AI information has an incompatible format.", value),
-      changed: true,
-    };
-  }
-  if (value.state === "completed") {
-    if (!isVisualObservations(value.observations) || !isMetrics(value.metrics)) {
-      return {
-        value: historicalUnavailable("Historical local AI information is incomplete or uses an older schema.", value),
-        changed: true,
-      };
-    }
-    return {
-      value: {
-        ...value,
-        state: "completed",
-        model: typeof value.model === "string" ? value.model : undefined,
-        observations: value.observations,
-        metrics: value.metrics,
-        error: typeof value.error === "string" ? value.error : undefined,
-      },
-      changed: false,
-    };
-  }
-  return {
-    value: {
-      ...value,
-      state: value.state,
-      model: typeof value.model === "string" ? value.model : undefined,
-      error: typeof value.error === "string" ? value.error : undefined,
-    },
-    changed: false,
-  };
-}
-
-function normalizeTemporalIntelligence(value: unknown): {
-  value: IncidentTemporalIntelligence;
-  changed: boolean;
-} {
-  if (value === undefined || value === null) {
-    return {
-      value: historicalUnavailable("No historical temporal report was stored for this incident."),
-      changed: true,
-    };
-  }
-  if (!isRecord(value) || !isIntelligenceState(value.state)) {
-    return {
-      value: historicalUnavailable("Historical temporal information has an incompatible format.", value),
-      changed: true,
-    };
-  }
-  if (value.state === "completed") {
-    if (!isTemporalObservations(value.observations) || !isMetrics(value.metrics)) {
-      return {
-        value: historicalUnavailable("Historical temporal information is incomplete or uses an older schema.", value),
-        changed: true,
-      };
-    }
-    return {
-      value: {
-        ...value,
-        state: "completed",
-        model: typeof value.model === "string" ? value.model : undefined,
-        observations: value.observations,
-        metrics: value.metrics,
-        error: typeof value.error === "string" ? value.error : undefined,
-      },
-      changed: false,
-    };
-  }
-  return {
-    value: {
-      ...value,
-      state: value.state,
-      model: typeof value.model === "string" ? value.model : undefined,
-      error: typeof value.error === "string" ? value.error : undefined,
-    },
-    changed: false,
+    changed: levelChanged || triggerChanged || evidence.changed,
   };
 }
 
@@ -296,50 +168,8 @@ function normalizeEvidence(value: unknown): {
   };
 }
 
-function historicalUnavailable(
-  error: string,
-  legacy?: unknown,
-): IncidentIntelligence & IncidentTemporalIntelligence {
-  return { state: "unavailable", error, ...(legacy === undefined ? {} : { legacy }) };
-}
-
 function isIncidentStatus(value: unknown): value is IncidentStatus {
   return value === "new" || value === "acknowledged" || value === "resolved";
-}
-
-function isIntelligenceState(value: unknown): value is IntelligenceState {
-  return INTELLIGENCE_STATES.includes(value as IntelligenceState);
-}
-
-function isVisualObservations(value: unknown): value is VisualObservations {
-  if (!isRecord(value)) return false;
-  return typeof value.summary === "string" &&
-    isStringArray(value.visibleActions) &&
-    isStringArray(value.limitations);
-}
-
-function isTemporalObservations(value: unknown): value is TemporalObservations {
-  if (!isRecord(value)) return false;
-  return typeof value.summary === "string" &&
-    typeof value.before === "string" &&
-    typeof value.during === "string" &&
-    typeof value.after === "string" &&
-    isStringArray(value.observations) &&
-    isStringArray(value.potential_concerns) &&
-    isStringArray(value.alternative_explanations) &&
-    typeof value.suggested_operator_action === "string" &&
-    typeof value.uncertainty === "string" &&
-    isStringArray(value.evidence_limitations);
-}
-
-function isMetrics(value: unknown): value is IntelligenceMetrics {
-  if (!isRecord(value)) return false;
-  return isFiniteNumber(value.wallTimeMs) &&
-    (value.ollamaTotalMs === null || isFiniteNumber(value.ollamaTotalMs)) &&
-    (value.promptTokens === null || isFiniteNumber(value.promptTokens)) &&
-    (value.outputTokens === null || isFiniteNumber(value.outputTokens)) &&
-    Number.isInteger(value.analyzedFrames) &&
-    isFiniteNumber(value.analyzedFrames);
 }
 
 function isEvidenceMetadata(value: UnknownRecord): value is UnknownRecord & EvidenceMetadata {
@@ -349,10 +179,6 @@ function isEvidenceMetadata(value: UnknownRecord): value is UnknownRecord & Evid
     isFiniteNumber(value.byteSize) &&
     typeof value.complete === "boolean" &&
     (value.note === undefined || typeof value.note === "string");
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 function isFiniteNumber(value: unknown): value is number {

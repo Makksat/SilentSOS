@@ -127,3 +127,9 @@
 - Added a toggleable (default on) canvas overlay drawing the 21 MediaPipe landmarks and 21 bones on the preview, mirrored like the video and letterbox-aware. Color: white detected, green counting, amber confirmed/awaiting release, red critical thumb-folded/completed. Display only: it does not affect recognition, and evidence capture draws the raw video, so the overlay is never in captured frames. Cleared on stop.
 - Verification on 2026-12-12: `npm test` 69/69 across ten files; `npm run build` passed; on the running dev server the overlay canvas matches the video box exactly and the toggle renders. Drawing over a live camera was not verified by me (no camera in the automated browser).
 
+## Mission 05 checkpoint F — local VLM removed (user decision 2026-12-12)
+
+- Removed: automatic single-frame VLM call after an alert, the temporal multi-frame report, the Ollama Vite gateway (`viteOllamaPlugin.ts`, `/api/vlm/*`), the client (`src/localIntelligence.ts`), incident rendering (`src/incidentPresentation.ts`), the "Local VLM" card and VLM diagnostics, related CSS, and the Ollama scripts in `scripts/`. `benchmarks/` is kept as historical measurement.
+- Kept: consent-based, memory-only still-frame evidence (capture moved to `src/frameCapture.ts`); alerts depend only on gesture recognition. Stored incident history keeps any old `intelligence` / `temporalIntelligence` fields untouched; they are no longer validated, migrated, or shown.
+- The user's uncommitted VLM output-contract work was overwritten with the user's approval; a full copy is in `refs/backup/pre-vlm-removal-20261212` and `.git/wip-backups/pre-vlm-removal-20261212.tgz`.
+- Verification on 2026-12-12: `npm test` 62/62 across nine files; `npm run build` passed; the running dev server loads without console errors, shows no VLM UI, and `/api/vlm/status` now falls through to the page instead of the gateway.
