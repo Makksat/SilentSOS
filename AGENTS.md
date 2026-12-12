@@ -1,8 +1,8 @@
 # SilentSOS project rules
 
-- Keep the product local-first: camera frames and derived landmarks never leave the browser.
+- Keep the product local-first: camera frames and derived landmarks never leave the device. In browser mode they stay in the browser; the optional Python service in `service/` processes them in one local process bound to 127.0.0.1 and never persists or sends them anywhere.
 - Never connect to or imply connection to real emergency services. Dispatch is always simulated.
-- Preserve the small Vite + TypeScript + plain CSS architecture. Do not add a framework or backend.
+- Preserve the small Vite + TypeScript + plain CSS architecture for the UI. Do not add a UI framework. The only backend is the optional loopback-only Python service in `service/`; the browser-only mode must keep working without it.
 - Keep gesture timing deterministic and covered by focused unit tests.
 - Use monotonic time for inference and validation. Never merge validation across stale frames or hand changes.
 - Require a genuine gesture release before rearming an incident.
