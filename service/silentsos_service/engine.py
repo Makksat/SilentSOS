@@ -64,6 +64,7 @@ class StepResult:
     total_ms: float
     incident_change: Optional[str]  # "standard" | "critical" | None
     shadow: Optional[dict[str, Any]] = None
+    risk: Optional[dict[str, Any]] = None
 
 
 class Engine:
@@ -75,6 +76,7 @@ class Engine:
         interval_ms: int = INFERENCE_INTERVAL_MS,
         shadow: Optional[Any] = None,
         audio: Optional[Any] = None,
+        risk: Optional[Any] = None,
     ) -> None:
         self._recognizer = recognizer
         self._incidents = incidents
@@ -85,6 +87,9 @@ class Engine:
         self._shadow = shadow
         # Optional advisory audio monitor (AudioMonitor). Reported in state events only.
         self._audio = audio
+        # Optional advisory risk score (RiskScorer). Reads decisions, never feeds back.
+        self._risk = risk
+        self._audio_seen_ms = float("-inf")
         self.metrics = Metrics()
         self._source: Optional[FrameSource] = None
         self._thread: Optional[threading.Thread] = None
@@ -125,10 +130,40 @@ class Engine:
                 shadow = self._shadow.observe(landmarks, frame.timestamp_ms, aspect, processed.hand_id)
             except Exception:  # noqa: BLE001 - experimental; must never break monitoring
                 log.exception("shadow distress classifier failed")
+        risk = self._update_risk(processed, frame.timestamp_ms, shadow) if self._risk is not None else None
         total_ms = (time.perf_counter() - started) * 1000
         self.metrics.record(latency_ms, total_ms)
         self.latest_frame = frame
-        return StepResult(processed, result, frame, latency_ms, total_ms, change, shadow)
+        return StepResult(processed, result, frame, latency_ms, total_ms, change, shadow, risk)
+
+    def _update_risk(self, processed: Any, timestamp_ms: float, shadow: Optional[dict[str, Any]]) -> Optional[dict]:
+        # After the incident decision on purpose: the score is advisory and cannot change it.
+        try:
+            from .risk.score import RiskInput
+
+            events = []
+            snapshot = self._audio_snapshot()
+            if snapshot:
+                for event in snapshot.get("recentEvents", []):
+                    # seq is unique per event; several groups can share one window's tMs
+                    key = float(event.get("seq", event["tMs"]))
+                    if key > self._audio_seen_ms:
+                        self._audio_seen_ms = key
+                        events.append((event["group"], float(event["score"]), float(timestamp_ms)))
+            out = self._risk.update(RiskInput(
+                t_ms=float(timestamp_ms),
+                person_present=processed.hand_id is not None,
+                palm_progress=float(processed.progress) if processed.phase == "validating" else 0.0,
+                palm_confirmed=bool(processed.confirmed_now),
+                critical_stage=str(processed.critical_stage),
+                critical_confirmed=bool(processed.critical_confirmed_now),
+                shadow_stage=str(shadow.get("stage", "idle")) if shadow else "idle",
+                audio_events=events,
+            ))
+            return out.to_wire()
+        except Exception:  # noqa: BLE001 - advisory; must never break monitoring
+            log.exception("risk score failed")
+            return None
 
     # Background loop ------------------------------------------------------------
     @property
@@ -146,6 +181,9 @@ class Engine:
                 reset_recognizer()  # fresh MediaPipe tracking state and timestamp floor per run
             self._source = source
             self._pipeline.reset()
+            if self._risk is not None:
+                self._risk.reset()
+                self._audio_seen_ms = float("-inf")
             self.metrics = Metrics()
             self._last_sequence = -1
             self._last_timestamp_ms = -1
@@ -237,4 +275,5 @@ class Engine:
             "metrics": {**self.metrics.snapshot(), "latencyMs": step.latency_ms},
             **({"shadowDistress": step.shadow} if step.shadow is not None else {}),
             **({"audio": audio} if audio is not None else {}),
+            **({"risk": step.risk} if step.risk is not None else {}),
         }

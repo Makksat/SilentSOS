@@ -44,3 +44,8 @@ Status: active   Refs: service/silentsos_service/distress/, service/models/, PRO
 Context: review idea 5 / step 4; workplace audio is legally sensitive in Italy.  Decision: pretrained YAMNet TFLite through MediaPipe (already a dependency, 4.1 MB, Apache-2.0), label groups + per-group thresholds chosen on public dev data (≤ 3 FA/h, since audio alone only reaches "watch" in the risk score); gunshot and explosion merged (YAMNet labels real shots "Explosion"); single-window events for impulsive sounds. Evaluated on ESC-50/UrbanSound8K/Nonspeech7k/LibriSpeech, never trained on them. `--audio-mic` exists but is off; sounddevice not added to the lock file.
 Rejected: fine-tuning a head now (no in-room data; NC datasets); PANNs/EfficientAT (bigger, extra deps); any audio storage or speech content; audio as a standalone alarm.
 Status: active   Refs: service/silentsos_service/audio/, docs/audio-events.md, PROJECT_STATE.md step 4
+
+## D-20261213-3: advisory risk score with hand-set weights and simulation-only validation
+Context: review §5 asks for R(t) over gesture, audio, weapon, pose; only gesture, audio and presence exist now.  Decision: probabilistic-OR fusion with decay, corroboration bonus, dwell/hysteresis, hard floors from the deterministic rules, and caps (audio alone ≤ watch; score-only critical only during the critical sequence); off by default, reported only, never notifies. Validated on seeded synthetic scenarios using the audio false-event rates measured on public data.
+Rejected: fitting weights by logistic regression now (no recorded sessions); letting the score trigger notifications or incidents; weapon/pose channels (not built).
+Status: active   Refs: service/silentsos_service/risk/, docs/risk-score.md, PROJECT_STATE.md step 5

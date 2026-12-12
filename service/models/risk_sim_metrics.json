@@ -1,0 +1,117 @@
+{
+  "config": {
+    "weights": {
+      "gesture": 0.9,
+      "audio": 0.6
+    },
+    "audio_group_weights": {
+      "gunshot": 1.0,
+      "scream": 0.8,
+      "glass": 0.7,
+      "impact": 0.5,
+      "crying": 0.4
+    },
+    "shadow_factor": 0.6,
+    "palm_progress_max": 0.6,
+    "tau_audio_ms": 8000.0,
+    "tau_gesture_ms": 10000.0,
+    "presence_hold_ms": 3000.0,
+    "audio_weight_without_person": 0.5,
+    "corroboration_gesture_min": 0.3,
+    "corroboration_audio_min": 0.3,
+    "corroboration_window_ms": 10000.0,
+    "corroboration_bonus": 0.5,
+    "gesture_min_for_alert": 0.3,
+    "t_watch": 0.3,
+    "t_alert": 0.6,
+    "t_critical": 0.85,
+    "hysteresis": 0.1,
+    "alert_dwell_ms": 1500.0,
+    "release_ms": 2000.0,
+    "hard_hold_ms": 3000.0
+  },
+  "audio_false_alarm_rates_per_hour": {
+    "gunshot": 1.819,
+    "glass": 1.576,
+    "impact": 1.357,
+    "scream": 1.148,
+    "crying": 2.477
+  },
+  "audio_rates_source": "audio_metrics.json test_at_chosen",
+  "audio_event_delay_s": 0.975,
+  "benign": {
+    "office_measured_audio_rates": {
+      "hours": 8.0,
+      "watch_entries_per_hour": 2.375,
+      "alert_entries_per_hour": 0.0,
+      "critical_entries_per_hour": 0.0,
+      "share_of_time_at_watch_or_above": 0.00319
+    },
+    "busy_room_audio_x5_palm_raises_20ph": {
+      "hours": 8.0,
+      "watch_entries_per_hour": 18.5,
+      "alert_entries_per_hour": 0.0,
+      "critical_entries_per_hour": 0.0,
+      "share_of_time_at_watch_or_above": 0.03181
+    },
+    "noisy_warehouse_audio_x20": {
+      "hours": 8.0,
+      "watch_entries_per_hour": 39.0,
+      "alert_entries_per_hour": 0.0,
+      "critical_entries_per_hour": 0.0,
+      "share_of_time_at_watch_or_above": 0.0854
+    },
+    "empty_room_audio_x5": {
+      "hours": 8.0,
+      "watch_entries_per_hour": 0.0,
+      "alert_entries_per_hour": 0.0,
+      "critical_entries_per_hour": 0.0,
+      "share_of_time_at_watch_or_above": 0.0
+    }
+  },
+  "incidents": {
+    "palm_5s": {
+      "peak_level": 2,
+      "peak_risk": 0.9,
+      "latency_to_watch_s": 2.8,
+      "latency_to_alert_s": 5.0,
+      "latency_to_critical_s": null
+    },
+    "critical_sequence": {
+      "peak_level": 3,
+      "peak_risk": 0.9,
+      "latency_to_watch_s": 1.0,
+      "latency_to_alert_s": 2.0,
+      "latency_to_critical_s": 2.0
+    },
+    "gunshot_only": {
+      "peak_level": 1,
+      "peak_risk": 0.5383,
+      "latency_to_watch_s": 1.0,
+      "latency_to_alert_s": null,
+      "latency_to_critical_s": null
+    },
+    "scream_plus_3s_palm": {
+      "peak_level": 1,
+      "peak_risk": 0.7603,
+      "latency_to_watch_s": 1.0,
+      "latency_to_alert_s": null,
+      "latency_to_critical_s": null
+    },
+    "glass_plus_held_thumb_tuck": {
+      "peak_level": 2,
+      "peak_risk": 0.8514,
+      "latency_to_watch_s": 1.0,
+      "latency_to_alert_s": 3.0,
+      "latency_to_critical_s": null
+    },
+    "shadow_classifier_sequence_only": {
+      "peak_level": 1,
+      "peak_risk": 0.54,
+      "latency_to_watch_s": 1.0,
+      "latency_to_alert_s": null,
+      "latency_to_critical_s": null
+    }
+  },
+  "note": "synthetic streams; benign scenarios are assumptions about a small room, not recordings"
+}

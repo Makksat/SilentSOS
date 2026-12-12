@@ -46,6 +46,11 @@ def main() -> None:
              "never stored). Check the legal basis first (workplace audio); needs 'sounddevice' and macOS "
              "Microphone permission for the terminal app",
     )
+    parser.add_argument(
+        "--risk-score", nargs="?", const="default", metavar="CONFIG_JSON",
+        help="EXPERIMENTAL: compute the advisory risk score R(t) from gesture, audio and presence "
+             "(reported only; alarms still come only from the deterministic rules)",
+    )
     parser.add_argument("--audio-device", help="microphone device name or index for --audio-mic")
     parser.add_argument("--skip-camera-check", action="store_true", help="do not open the camera once at startup")
     args = parser.parse_args()
@@ -101,11 +106,18 @@ def main() -> None:
         audio_monitor = AudioMonitor(audio_factory, YamnetClassifier(),
                                      DetectorConfig(thresholds=load_thresholds()), label=label)
 
+    risk = None
+    if args.risk_score:
+        from .risk.score import RiskConfig, RiskScorer
+
+        risk = RiskScorer(RiskConfig() if args.risk_score == "default" else RiskConfig.load(Path(args.risk_score)))
+        log.info("EXPERIMENTAL risk score ON (advisory only; alarms come only from the rules)")
+
     def source_factory():
         return VideoFileSource(args.video, realtime=True) if args.video else CameraSource(args.camera)
 
     service = Service(
-        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow, audio=audio_monitor),
+        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow, audio=audio_monitor, risk=risk),
         source_factory=source_factory,
         incidents=incidents,
         allowed_origins=DEFAULT_ORIGINS + tuple(args.origin or ()),
