@@ -49,6 +49,18 @@ export function toCanvasPoints(
   }));
 }
 
+// Inference runs every 100 ms; an overlay older than three frames no longer
+// describes the live video and must be cleared.
+export const SKELETON_MAX_AGE_MS = 300;
+
+export function skeletonIsStale(
+  lastDrawnAt: number | null,
+  now: number,
+  maxAgeMs = SKELETON_MAX_AGE_MS,
+): boolean {
+  return lastDrawnAt !== null && now - lastDrawnAt > maxAgeMs;
+}
+
 export function skeletonState(state: {
   phase: ValidationPhase;
   criticalStage: CriticalSequenceStage;

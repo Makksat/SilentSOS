@@ -23,7 +23,7 @@ import {
   type IncidentStatus,
 } from "./incidentHistory";
 import { CalibrationTraceRecorder } from "./calibrationTrace";
-import { drawHandSkeleton, skeletonState } from "./handSkeleton";
+import { drawHandSkeleton, skeletonIsStale, skeletonState } from "./handSkeleton";
 import { ServiceClient, serviceUrlFromSearch, type ServiceMessage } from "./serviceClient";
 
 const INFERENCE_INTERVAL_MS = 100;
@@ -105,6 +105,8 @@ const serviceUrl = serviceUrlFromSearch(location.search, location.hostname);
 let serviceClient: ServiceClient | null = null;
 let servicePreviewUrl: string | null = null;
 let serviceFrameSize = { videoWidth: 0, videoHeight: 0 };
+// When the overlay last showed a hand; a watchdog clears it if no fresh result follows.
+let skeletonDrawnAt: number | null = null;
 const incidentHistory = loadIncidentHistory(localStorage);
 let incidents = serviceUrl ? [] : incidentHistory.incidents;
 const canPersistIncidentHistory = incidentHistory.canPersist;
@@ -126,6 +128,27 @@ calibrationDownload.addEventListener("click", downloadCalibrationTrace);
 calibrationClear.addEventListener("click", clearCalibrationTrace);
 document.addEventListener("fullscreenchange", updateFullscreenUi);
 window.addEventListener("beforeunload", stopMediaTracks);
+
+// Overlay watchdog: inference can pause (background tab, throttled window, slow
+// frame, lost service) while the video keeps playing. Never leave an old hand drawn.
+function clearStaleSkeleton(): void {
+  if (!skeletonIsStale(skeletonDrawnAt, performance.now())) return;
+  drawHandSkeleton(handSkeleton, serviceUrl ? serviceFrameSize : video, null, "detected");
+  skeletonDrawnAt = null;
+}
+window.setInterval(clearStaleSkeleton, 100);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    drawHandSkeleton(handSkeleton, serviceUrl ? serviceFrameSize : video, null, "detected");
+    skeletonDrawnAt = null;
+  }
+});
+skeletonToggle.addEventListener("change", () => {
+  if (!skeletonToggle.checked) {
+    drawHandSkeleton(handSkeleton, serviceUrl ? serviceFrameSize : video, null, "detected");
+    skeletonDrawnAt = null;
+  }
+});
 
 renderIncidents();
 if (serviceUrl) {
@@ -256,12 +279,14 @@ function processRecognition(result: GestureRecognizerResult, timestampMs: number
     updateCalibrationUi();
   }
   updateRecognitionUi(processed);
+  const skeletonLandmarks = skeletonToggle.checked ? result.landmarks[0] ?? null : null;
   drawHandSkeleton(
     handSkeleton,
     video,
-    skeletonToggle.checked ? result.landmarks[0] ?? null : null,
+    skeletonLandmarks,
     skeletonState({ phase: processed.phase, criticalStage: processed.criticalStage }),
   );
+  skeletonDrawnAt = skeletonLandmarks ? performance.now() : null;
   if (processed.criticalConfirmedNow) {
     handleCriticalConfirmation();
   } else if (processed.confirmedNow) {
@@ -903,12 +928,14 @@ function handleServiceMessage(message: ServiceMessage): void {
       const processed = message.processed;
       serviceFrameSize = { videoWidth: message.frame.width, videoHeight: message.frame.height };
       updateRecognitionUi(processed);
+      const skeletonLandmarks = skeletonToggle.checked ? message.landmarks : null;
       drawHandSkeleton(
         handSkeleton,
         serviceFrameSize,
-        skeletonToggle.checked ? message.landmarks : null,
+        skeletonLandmarks,
         skeletonState({ phase: processed.phase, criticalStage: processed.criticalStage }),
       );
+      skeletonDrawnAt = skeletonLandmarks ? performance.now() : null;
       const { fps, latencyMs } = message.metrics;
       fpsMetric.textContent = fps === null ? "Measuring" : fps.toFixed(1);
       latencyMetric.textContent = latencyMs === null ? "Measuring" : `${latencyMs.toFixed(1)} ms`;

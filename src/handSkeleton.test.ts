@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HAND_CONNECTIONS,
   containedVideoRect,
+  skeletonIsStale,
   skeletonState,
   toCanvasPoints,
 } from "./handSkeleton";
@@ -35,5 +36,14 @@ describe("hand skeleton overlay", () => {
     expect(skeletonState({ phase: "awaiting-release", criticalStage: "idle" })).toBe("confirmed");
     expect(skeletonState({ phase: "validating", criticalStage: "thumb-folded" })).toBe("critical");
     expect(skeletonState({ phase: "idle", criticalStage: "completed" })).toBe("critical");
+  });
+
+  it("treats an overlay older than its frame budget as stale so it never outlives the hand", () => {
+    // Regression (live check 2026-12-12): a skeleton stayed on the live video while
+    // inference was paused/throttled and diagnostics already said "No detection".
+    expect(skeletonIsStale(null, 1_000)).toBe(false);
+    expect(skeletonIsStale(1_000, 1_250)).toBe(false);
+    expect(skeletonIsStale(1_000, 1_301)).toBe(true);
+    expect(skeletonIsStale(1_000, 1_600, 700)).toBe(false);
   });
 });

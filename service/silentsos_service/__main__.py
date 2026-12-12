@@ -7,7 +7,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from .capture import CameraSource, VideoFileSource
+from .capture import CameraSource, VideoFileSource, check_camera_access
 from .engine import Engine
 from .incidents import IncidentStore
 from .notifier import LogNotifier
@@ -27,9 +27,19 @@ def main() -> None:
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--origin", action="append", help="extra allowed browser origin for /ws")
     parser.add_argument("--autostart", action="store_true", help="start monitoring immediately")
+    parser.add_argument("--skip-camera-check", action="store_true", help="do not open the camera once at startup")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    log = logging.getLogger("silentsos")
+    if not args.video and not args.skip_camera_check:
+        # Main thread on purpose: this is where macOS can show the permission prompt.
+        log.info("Checking camera %d access (the camera light turns on for a moment)...", args.camera)
+        problem = check_camera_access(args.camera)
+        if problem:
+            log.error("CAMERA NOT AVAILABLE: %s", problem)
+        else:
+            log.info("Camera %d OK", args.camera)
     incidents = IncidentStore(args.db, notifier=LogNotifier())
     recognizer = GestureRecognizer(args.model)
 

@@ -25,6 +25,7 @@ import cv2
 import psutil
 from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
 from . import __version__
@@ -129,23 +130,30 @@ class Service:
             self._clients.discard(connection)
             self._preview_clients.discard(connection)
 
+    async def _send(self, connection: ServerConnection, payload: dict[str, Any]) -> None:
+        """Reply to one client; a client that already left is not an error."""
+        try:
+            await connection.send(json.dumps(payload))
+        except ConnectionClosed:
+            pass
+
     async def _handle_command(self, connection: ServerConnection, raw: str) -> None:
         try:
             command = json.loads(raw)
             kind = command.get("type")
         except (json.JSONDecodeError, AttributeError):
-            await connection.send(json.dumps({"type": "error", "message": "invalid command"}))
+            await self._send(connection, {"type": "error", "message": "invalid command"})
             return
 
         if kind == "start":
             try:
                 await asyncio.to_thread(self.engine.start, self._source_factory())
             except CameraError as error:
-                await connection.send(json.dumps({"type": "error", "message": str(error)}))
+                await self._send(connection, {"type": "error", "message": str(error)})
                 self._broadcast_json({"type": "status", **self.engine.status(), "reason": "Unable to start"})
             except Exception as error:  # noqa: BLE001 - report any start failure instead of dropping the socket
                 log.exception("start failed")
-                await connection.send(json.dumps({"type": "error", "message": f"Monitoring could not start: {error}"}))
+                await self._send(connection, {"type": "error", "message": f"Monitoring could not start: {error}"})
                 self._broadcast_json({"type": "status", **self.engine.status(), "reason": "Unable to start"})
         elif kind == "stop":
             await asyncio.to_thread(self.engine.stop, "Monitoring stopped")
@@ -164,7 +172,7 @@ class Service:
             self._incidents.confirm_critical("manual")
             self._broadcast_json(self._incidents_event())
         else:
-            await connection.send(json.dumps({"type": "error", "message": f"unknown command: {kind}"}))
+            await self._send(connection, {"type": "error", "message": f"unknown command: {kind}"})
 
     async def _preview_loop(self) -> None:
         last_sequence = -1

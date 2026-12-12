@@ -265,3 +265,29 @@ def test_concurrent_critical_confirmations_upgrade_once():
     assert [kind for kind, _ in store.events(standard.id)] == ["created", "upgraded"]
     assert sum(r.id == standard.id for r in results) == 1
     assert len(store.list()) == 8
+
+
+def test_start_failure_after_the_client_left_does_not_crash_the_handler():
+    """Regression (live check 2026-12-12): camera start failed after the browser had
+    disconnected; sending the error raised ConnectionClosedOK out of the handler."""
+    from websockets.exceptions import ConnectionClosedOK
+
+    from silentsos_service.capture import CameraError
+
+    class FailingSource(ListSource):
+        def start(self):
+            raise CameraError("not authorized")
+
+    class ClosedConnection:
+        async def send(self, _message):
+            raise ConnectionClosedOK(None, None)  # 1005, as in the live log
+
+    store = IncidentStore(":memory:")
+    service = Service(
+        engine_factory=lambda emit: Engine(ScriptedRecognizer(lambda t: {}), store, emit),
+        source_factory=lambda: FailingSource([]),
+        incidents=store,
+    )
+    asyncio.run(service._handle_command(ClosedConnection(), '{"type": "start"}'))
+    asyncio.run(service._handle_command(ClosedConnection(), "not json"))
+    assert service.engine.running is False

@@ -62,9 +62,7 @@ class CameraSource:
         capture = cv2.VideoCapture(self._index, backend)
         if not capture.isOpened():
             raise CameraError(
-                f"Camera {self._index} could not be opened (wrong index, or no permission). On macOS allow camera access "
-                "for the app that runs the service "
-                "(System Settings > Privacy & Security > Camera)."
+                f"Camera {self._index} could not be opened (no permission or wrong index). {MACOS_CAMERA_HELP}"
             )
         capture.set(cv2.CAP_PROP_FRAME_WIDTH, self._width)
         capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self._height)
@@ -80,8 +78,7 @@ class CameraSource:
         if self._latest is None:
             self.stop()
             raise CameraError(
-                "Camera opened but delivered no frames (permission denied or camera busy). On macOS allow camera "
-                "access for the app that runs the service (System Settings > Privacy & Security > Camera)."
+                f"Camera opened but delivered no frames (no permission or camera busy). {MACOS_CAMERA_HELP}"
             )
 
     def _loop(self) -> None:
@@ -173,3 +170,33 @@ class VideoFileSource:
             self._capture.release()
         self._capture = None
         self._current = None
+
+
+MACOS_CAMERA_HELP = (
+    "On macOS: System Settings > Privacy & Security > Camera, turn on the app that runs the service "
+    "(Terminal, iTerm or Claude), then quit and reopen that app and start the service again."
+)
+
+
+def check_camera_access(index: int = 0, timeout_s: float = 5.0) -> Optional[str]:
+    """Open the camera once and read one frame. Returns None if it works, else a message.
+
+    Must run on the main thread: on macOS, OpenCV can show the camera permission
+    prompt only from the main thread ("can not spin main run loop from other
+    thread"). Camera starts requested later over the API run on a worker thread
+    and rely on the permission granted here. The frame is discarded.
+    """
+    backend = cv2.CAP_AVFOUNDATION if platform.system() == "Darwin" else cv2.CAP_ANY
+    capture = cv2.VideoCapture(index, backend)
+    try:
+        if not capture.isOpened():
+            return f"Camera {index} could not be opened (no permission or wrong index). {MACOS_CAMERA_HELP}"
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            ok, frame = capture.read()
+            if ok and frame is not None:
+                return None
+            time.sleep(0.05)
+        return f"Camera {index} opened but delivered no frames (permission or camera busy). {MACOS_CAMERA_HELP}"
+    finally:
+        capture.release()

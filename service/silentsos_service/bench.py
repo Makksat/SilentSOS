@@ -103,6 +103,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
     interval_s = 0 if args.fast else args.interval_ms / 1000
     source.start()
+    for remaining in range(args.countdown, 0, -1):
+        print(f"Raise an open palm into view and keep a hand visible... measuring in {remaining} s", flush=True)
+        time.sleep(1)
     process.cpu_percent(None)
     started = time.monotonic()
     last_sample = started
@@ -187,6 +190,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "framesProcessed": processed,
             "fps": round(processed / duration_s, 2) if duration_s > 0 else None,
             "handFrames": hand_frames,
+            "handFrameShare": round(hand_frames / processed, 3) if processed else None,
             "recognizerLatencyMs": describe(latencies),
             "frameTotalMs": describe(totals),
             "cpuPercentProcess": describe(cpu_samples),
@@ -214,6 +218,10 @@ def main() -> None:
     parser.add_argument("--trace", action="store_true", help="include the per-frame numeric trace")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
     parser.add_argument("--out", type=Path)
+    parser.add_argument(
+        "--countdown", type=int, default=0,
+        help="seconds to wait before measuring, so you can raise your hand into view",
+    )
     args = parser.parse_args()
 
     report = run(args)
@@ -229,6 +237,11 @@ def main() -> None:
         f"CPU {s['cpuPercentProcess']['mean']} % of one core; RSS max {s['rssMb']['max']} MB; "
         f"hand frames {s['handFrames']}; incidents {s['incidents']}\n-> {out}"
     )
+    if s["handFrameShare"] is not None and s["handFrameShare"] < 0.5:
+        print(
+            f"NOTE: a hand was visible in only {s['handFrameShare']:.0%} of frames, so these numbers are the "
+            "no-hand floor. For the with-hand cost run again with --countdown 5 and keep a hand in view."
+        )
 
 
 if __name__ == "__main__":

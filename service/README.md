@@ -32,9 +32,11 @@ Then open the UI with `?source=service`, e.g. `http://127.0.0.1:5173/?source=ser
 (`npm run dev` in the repo root). Without the parameter the UI runs its own
 in-browser pipeline exactly as before.
 
-On macOS the first camera start asks for camera permission for the app that runs
-the service (Terminal, iTerm or Claude). If it was denied: System Settings →
-Privacy & Security → Camera → enable that app, then restart it.
+At startup the service opens the camera once on the main thread (the light blinks):
+on macOS that is the only place the permission prompt can appear. If the log says
+`CAMERA NOT AVAILABLE`: System Settings → Privacy & Security → Camera → enable the
+app that runs the service (Terminal, iTerm or Claude), quit and reopen that app,
+start the service again. `--skip-camera-check` turns the check off.
 
 Incidents are stored in `service/data/incidents.sqlite3` (git-ignored).
 
@@ -62,12 +64,19 @@ output frame by frame. After an intentional rule change in `src/`, regenerate wi
 ## Benchmark / session record
 
 ```bash
-.venv/bin/python -m silentsos_service.bench --camera 0 --seconds 60 --trace
+.venv/bin/python -m silentsos_service.bench --camera 0 --seconds 60 --countdown 5   # keep a hand in view
 .venv/bin/python -m silentsos_service.bench --blank --seconds 20
 ```
 
 Writes `bench/results/<time>-<source>.json`: FPS, recognizer latency p50/p95,
-frame total, process CPU, RSS, incidents, validating→confirm delay. `--trace`
+frame total, process CPU, RSS, share of frames with a hand, incidents,
+validating→confirm delay. It warns when a hand was visible in under half the
+frames (then the numbers are the no-hand floor).
+
+The MediaPipe log line `Using NORM_RECT without IMAGE_DIMENSIONS is only supported
+for the square ROI` comes from MediaPipe's internal hand-landmark graph, which
+the Tasks API does not let us configure; the browser WASM build runs the same
+graph. Check skeleton alignment in service mode before trusting it. `--trace`
 adds a numeric per-frame log (no images, no landmarks). `--fast` removes the
 10 Hz pacing to find the maximum rate.
 
