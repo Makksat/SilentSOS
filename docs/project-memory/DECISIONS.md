@@ -20,3 +20,8 @@ Status: active   Refs: src/recognitionPipeline.ts, PROJECT_STATE.md Mission 05 c
 Context: review `reports/vlm-decision.md` found it slow on CPU, usually unavailable, advisory-only text and never in the alert path.  Decision (user, 2026-12-12): remove the Ollama gateway, client, single-frame and temporal reports and their UI; keep consent-based still-frame evidence.  Rejected: keeping it disabled in code during the Python move.
 Restore: last committed version `git checkout faf90d5 -- viteOllamaPlugin.ts vite.config.ts src/localIntelligence.ts src/localIntelligence.test.ts src/incidentPresentation.ts scripts/`; the newer uncommitted contract work is in `refs/backup/pre-vlm-removal-20261212`.
 Status: active   Refs: PROJECT_STATE.md Mission 05 checkpoint F
+
+## D-20261212-4: Python core service on a stdlib-heavy, minimal stack
+Context: step 1 of the Python move (reports/silentsos-ideas-architecture-review.md §9).  Decision: `service/` on Python 3.11, mediapipe 0.10.21 (newest Intel-Mac wheel) installed with `--no-deps` (no jax/sentencepiece), OpenCV, `websockets` for WS + read-only HTTP, stdlib sqlite3; UI is opt-in via `?source=service`, browser mode unchanged; parity proven by a TS-generated golden trace replayed in pytest.
+Rejected: FastAPI/aiohttp (more deps, not needed yet); rewriting the UI; porting consent evidence and calibration now (stay browser-only).
+Status: active   Refs: service/README.md, parity/pipelineGolden.test.ts, PROJECT_STATE.md step 1
