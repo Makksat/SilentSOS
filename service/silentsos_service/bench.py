@@ -102,6 +102,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     cpu_samples: list[float] = []
     rss_samples: list[float] = []
     hand_frames = 0
+    brightness: list[float] = []
     standard_incidents = critical_incidents = 0
     first_validating_ms: Optional[int] = None
     confirm_delays_ms: list[int] = []
@@ -128,6 +129,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 p = step.processed
                 latencies.append(step.latency_ms)
                 totals.append(step.total_ms)
+                if len(latencies) % 10 == 1:
+                    brightness.append(float(frame.bgr.mean()))
                 if step.result["landmarks"]:
                     hand_frames += 1
                     hand_latencies.append(step.latency_ms)
@@ -197,6 +200,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "framesProcessed": processed,
             "fps": round(processed / duration_s, 2) if duration_s > 0 else None,
             "handFrames": hand_frames,
+            "meanBrightness": round(statistics.fmean(brightness), 1) if brightness else None,
             "handFrameShare": round(hand_frames / processed, 3) if processed else None,
             "recognizerLatencyMs": describe(latencies),
             "recognizerLatencyMsHandFrames": describe(hand_latencies),
@@ -258,6 +262,9 @@ def main() -> None:
     hand_text = f"p50 {hand['p50']:.1f} ms p95 {hand['p95']:.1f} ms" if hand.get("p50") is not None else "n/a"
     print(f"HAND VISIBLE IN {share:.0%} OF FRAMES ({s['handFrames']}/{s['framesProcessed']}); "
           f"recognizer on hand frames only: {hand_text}")
+    if s["meanBrightness"] is not None and s["meanBrightness"] < 15:
+        print(f"WARNING: frames are almost black (mean brightness {s['meanBrightness']}/255): the camera is "
+              "covered, busy in another app, or --camera points at the wrong device (try --camera 1).")
     if args.require_hand_share is not None and share < args.require_hand_share:
         print(f"FAIL: needed a hand in at least {args.require_hand_share:.0%} of frames. "
               "Run again and keep an open palm in view for the whole run.")
