@@ -1,0 +1,22 @@
+# Decisions
+
+Format and rules: `.claude/skills/project-memory/SKILL.md`. Newest at the bottom.
+
+## D-20261212-1: Claude Code tooling for SilentSOS
+Context: Maksat asked for superpowers, planning-with-files and three custom skills.
+Decision: superpowers from claude-plugins-official; planning-with-files from its own marketplace pinned to 0873f1d; custom skills anti-loop-guard, model-routing, project-memory in .claude/skills; session model opusplan with Haiku/Sonnet/Opus subagents.
+Rejected: vendoring plugin skills into .claude/skills (loses their hooks and updates); a CLAUDE.md file (would stop Claude Code reading AGENTS.md).
+Status: active. Refs: .claude/settings.json
+
+## D-20261212-1: an in-progress critical sequence never cancels the open-palm countdown
+Context: thumb jitter near the 0.95 fold threshold put the critical machine in `thumb-folded`, which overrode and reset the standard countdown (18% max progress in regression).  Decision: only `completed` sets `overridesStandard`; critical confirmation upgrades the standard incident.  Rejected: thumb hysteresis and mirrored inference frame, deferred until physical calibration traces show they are needed.
+Status: active   Refs: src/criticalSequence.ts, src/recognitionPipeline.test.ts, PROJECT_STATE.md Mission 05 checkpoint B
+
+## D-20261212-2: standard request accepts any open palm held five seconds
+Context: a flat left palm (thumb against the fingers) scored 0.53–0.59 and read as `thumb-folded`, so it never started the countdown.  Decision (user): four extended fingers count for the standard path regardless of thumb; critical sequence still requires thumb position.  Rejected: lowering the 70% classifier threshold globally.
+Status: active   Refs: src/recognitionPipeline.ts, PROJECT_STATE.md Mission 05 checkpoint D
+
+## D-20261212-3: local VLM removed from the browser app
+Context: review `reports/vlm-decision.md` found it slow on CPU, usually unavailable, advisory-only text and never in the alert path.  Decision (user, 2026-12-12): remove the Ollama gateway, client, single-frame and temporal reports and their UI; keep consent-based still-frame evidence.  Rejected: keeping it disabled in code during the Python move.
+Restore: last committed version `git checkout faf90d5 -- viteOllamaPlugin.ts vite.config.ts src/localIntelligence.ts src/localIntelligence.test.ts src/incidentPresentation.ts scripts/`; the newer uncommitted contract work is in `refs/backup/pre-vlm-removal-20261212`.
+Status: active   Refs: PROJECT_STATE.md Mission 05 checkpoint F
