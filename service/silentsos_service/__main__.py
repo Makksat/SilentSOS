@@ -46,6 +46,16 @@ def main() -> None:
              "never stored). Check the legal basis first (workplace audio); needs 'sounddevice' and macOS "
              "Microphone permission for the terminal app",
     )
+    parser.add_argument(
+        "--risk-score", nargs="?", const="default", metavar="CONFIG_JSON",
+        help="EXPERIMENTAL: compute the advisory risk score R(t) from gesture, audio and presence "
+             "(reported only; alarms still come only from the deterministic rules)",
+    )
+    parser.add_argument(
+        "--record-session", nargs="?", const="default", metavar="DIR",
+        help="OFF by default: write hand landmarks + pipeline/shadow state per inference to JSONL "
+             "(service/data/sessions, local only, no images) to measure miss rates",
+    )
     parser.add_argument("--audio-device", help="microphone device name or index for --audio-mic")
     parser.add_argument("--skip-camera-check", action="store_true", help="do not open the camera once at startup")
     args = parser.parse_args()
@@ -90,7 +100,13 @@ def main() -> None:
         from .audio.yamnet import YamnetClassifier, load_thresholds
 
         if args.audio_mic:
+            from .audio.source import check_microphone
+
             device = int(args.audio_device) if args.audio_device and args.audio_device.isdigit() else args.audio_device
+            # Main thread on purpose: this is where macOS can show the microphone permission prompt.
+            problem = check_microphone(device)
+            if problem:
+                log.error("MICROPHONE NOT AVAILABLE (video monitoring continues): %s", problem)
             audio_factory = lambda: open_microphone(enabled=True, device=device)  # noqa: E731
             label = "microphone"
             log.warning("EXPERIMENTAL microphone audio events ON (advisory only, audio kept in memory, never stored)")
@@ -101,11 +117,27 @@ def main() -> None:
         audio_monitor = AudioMonitor(audio_factory, YamnetClassifier(),
                                      DetectorConfig(thresholds=load_thresholds()), label=label)
 
+    risk = None
+    if args.risk_score:
+        from .risk.score import RiskConfig, RiskScorer
+
+        risk = RiskScorer(RiskConfig() if args.risk_score == "default" else RiskConfig.load(Path(args.risk_score)))
+        log.info("EXPERIMENTAL risk score ON (advisory only; alarms come only from the rules)")
+
+    recorder = None
+    if args.record_session:
+        from .session_log import DEFAULT_DIR, SessionRecorder
+
+        recorder = SessionRecorder(DEFAULT_DIR if args.record_session == "default" else Path(args.record_session))
+        log.warning("SESSION RECORDING ON: landmarks and gesture state go to %s (local, no images)",
+                    recorder.directory)
+
     def source_factory():
         return VideoFileSource(args.video, realtime=True) if args.video else CameraSource(args.camera)
 
     service = Service(
-        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow, audio=audio_monitor),
+        engine_factory=lambda emit: Engine(recognizer, incidents, emit, shadow=shadow, audio=audio_monitor, risk=risk,
+                                         recorder=recorder),
         source_factory=source_factory,
         incidents=incidents,
         allowed_origins=DEFAULT_ORIGINS + tuple(args.origin or ()),
@@ -117,6 +149,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if recorder is not None:
+            recorder.close()
         recognizer.close()
         notifier.close()
         incidents.close()

@@ -64,9 +64,10 @@ class CameraSource:
             raise CameraError(
                 f"Camera {self._index} could not be opened (no permission or wrong index). {MACOS_CAMERA_HELP}"
             )
-        capture.set(cv2.CAP_PROP_FRAME_WIDTH, self._width)
-        capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self._height)
-        capture.set(cv2.CAP_PROP_FPS, self._fps)
+        # Do not set CAP_PROP_FRAME_WIDTH/HEIGHT/FPS: on macOS some built-in
+        # cameras (FaceTime HD on a 2018 MacBook Pro) open but never deliver a
+        # frame after those calls on a worker thread. Frames are scaled down in
+        # software instead (see _fit), which keeps the native aspect ratio.
         self._capture = capture
         self._running = True
         self._thread = threading.Thread(target=self._loop, name="camera", daemon=True)
@@ -96,9 +97,13 @@ class CameraSource:
                 continue
             failures = 0
             self._sequence += 1
-            stamped = Frame(frame, int(time.monotonic() * 1000), self._sequence)
+            stamped = Frame(self._fit(frame), int(time.monotonic() * 1000), self._sequence)
             with self._lock:
                 self._latest = stamped
+
+    def _fit(self, frame: np.ndarray) -> np.ndarray:
+        """Scale a frame down to fit width x height, keeping its aspect ratio."""
+        return fit_frame(frame, self._width, self._height)
 
     def latest(self) -> Optional[Frame]:
         with self._lock:
@@ -170,6 +175,16 @@ class VideoFileSource:
             self._capture.release()
         self._capture = None
         self._current = None
+
+
+def fit_frame(frame: np.ndarray, max_width: int, max_height: int) -> np.ndarray:
+    """Downscale (never upscale) so the frame fits max_width x max_height."""
+    height, width = frame.shape[:2]
+    scale = min(max_width / width, max_height / height, 1.0)
+    if scale >= 1.0:
+        return frame
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
 
 
 MACOS_CAMERA_HELP = (

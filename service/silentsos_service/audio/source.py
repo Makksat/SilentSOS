@@ -117,7 +117,7 @@ class WavFileAudioSource(ArrayAudioSource):
 class MicrophoneAudioSource:
     """Live microphone via sounddevice. Samples live only in a small bounded queue."""
 
-    def __init__(self, device=None, rate: int = 16_000, chunk_s: float = CHUNK_S, max_queue: int = 50):
+    def __init__(self, device=None, rate: Optional[int] = None, chunk_s: float = CHUNK_S, max_queue: int = 50):
         try:
             import sounddevice  # noqa: F401  (optional dependency, not in requirements.lock)
         except ImportError as exc:  # pragma: no cover - depends on the machine
@@ -125,9 +125,14 @@ class MicrophoneAudioSource:
                 "microphone capture needs the optional 'sounddevice' package (pip install sounddevice)"
             ) from exc
         self._sd = sounddevice
-        self.rate = rate
+        if rate is None:  # the device's own rate (48 kHz on a MacBook); MediaPipe resamples to 16 kHz
+            try:
+                rate = int(sounddevice.query_devices(device, "input")["default_samplerate"])
+            except Exception as exc:  # noqa: BLE001
+                raise MicrophoneUnavailable(f"no usable input device {device!r}: {exc}") from exc
+        self.rate = int(rate)
         self._device = device
-        self._blocksize = int(chunk_s * rate)
+        self._blocksize = int(chunk_s * self.rate)
         self._queue: "queue.Queue[Chunk]" = queue.Queue(maxsize=max_queue)
         self._stream = None
         self.dropped = 0
@@ -168,3 +173,29 @@ def open_microphone(enabled: bool, device=None) -> MicrophoneAudioSource:
     if not enabled:
         raise MicrophoneUnavailable("microphone capture is off; start the service with --audio-mic to enable it")
     return MicrophoneAudioSource(device=device)
+
+
+def check_microphone(device=None, seconds: float = 0.3) -> Optional[str]:
+    """Open the microphone for a moment on the calling (main) thread, where macOS can show its
+    permission prompt. Returns None if it delivered sound, else a message. Nothing is kept."""
+    try:
+        mic = open_microphone(enabled=True, device=device)
+        mic.start()
+    except MicrophoneUnavailable as exc:
+        return str(exc)
+    try:
+        got, peak = 0, 0.0
+        end = time.monotonic() + seconds + 1.0
+        while time.monotonic() < end and got < seconds * mic.rate:
+            chunk, _ = mic.read()
+            got += chunk.size
+            if chunk.size:
+                peak = max(peak, float(np.abs(chunk).max()))
+        if got == 0:
+            return "the microphone opened but delivered no audio (check macOS Microphone permission)"
+        if peak == 0.0:
+            return ("the microphone delivers only digital silence: macOS probably denied access; allow it in "
+                    "System Settings > Privacy & Security > Microphone for this terminal app, then restart it")
+        return None
+    finally:
+        mic.stop()

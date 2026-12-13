@@ -6,7 +6,6 @@
       "Machine gun",
       "Fusillade",
       "Artillery fire",
-      "Cap gun",
       "Explosion",
       "Boom"
     ],
@@ -52,13 +51,13 @@
     "librispeech": 2620
   },
   "split": "ESC-50 folds 1-3 dev / 4-5 test; UrbanSound8K odd folds dev / even test; Nonspeech7k by source recording hash; LibriSpeech by speaker parity",
-  "threshold_selection": "lowest of 0.1..0.95 with <= 3.0 false alarms/hour on dev negatives, per group",
+  "threshold_selection": "lowest of 0.3..0.95 with <= 3.0 false alarms/hour on dev negatives, per group",
   "chosen_thresholds": {
-    "gunshot": 0.7,
-    "glass": 0.15,
-    "impact": 0.2,
-    "scream": 0.15,
-    "crying": 0.15
+    "gunshot": 0.6,
+    "glass": 0.3,
+    "impact": 0.3,
+    "scream": 0.3,
+    "crying": 0.3
   },
   "test_at_chosen": {
     "negative_hours": 4.442,
@@ -70,115 +69,106 @@
     },
     "groups": {
       "gunshot": {
-        "threshold": 0.7,
+        "threshold": 0.6,
         "positive_clips": 155,
-        "recall": 0.4516,
-        "precision": 0.875,
-        "true_events": 70,
+        "recall": 0.6645,
+        "precision": 0.9115,
+        "true_events": 103,
         "false_events_any_clip": 10,
         "negative_hours_for_group": 4.398,
-        "false_alarms_per_hour_on_negatives": 1.819,
+        "false_alarms_per_hour_on_negatives": 2.046,
         "false_alarms_per_hour_by_source": {
-          "esc50": 8.027
+          "esc50": 9.03
         },
         "ambiguous_events": 19,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
-          "esc50:can_opening": 4,
-          "esc50:wind": 2,
-          "esc50:glass_breaking": 2,
-          "esc50:airplane": 1,
-          "esc50:mouse_click": 1
+          "esc50:wind": 3,
+          "esc50:can_opening": 3,
+          "esc50:airplane": 2,
+          "esc50:door_wood_knock": 1,
+          "esc50:glass_breaking": 1
         }
       },
       "glass": {
-        "threshold": 0.15,
+        "threshold": 0.3,
         "positive_clips": 16,
-        "recall": 0.8125,
-        "precision": 0.619,
-        "true_events": 13,
-        "false_events_any_clip": 8,
+        "recall": 0.6875,
+        "precision": 0.7333,
+        "true_events": 11,
+        "false_events_any_clip": 4,
         "negative_hours_for_group": 4.442,
-        "false_alarms_per_hour_on_negatives": 1.576,
+        "false_alarms_per_hour_on_negatives": 0.901,
         "false_alarms_per_hour_by_source": {
-          "esc50": 6.731
+          "esc50": 3.846
         },
         "ambiguous_events": 0,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
           "esc50:pouring_water": 3,
-          "esc50:water_drops": 3,
-          "esc50:clock_alarm": 1,
-          "us8k:gun_shot": 1
+          "esc50:clock_alarm": 1
         }
       },
       "impact": {
-        "threshold": 0.2,
+        "threshold": 0.3,
         "positive_clips": 0,
         "recall": null,
         "precision": 0.0,
         "true_events": 0,
-        "false_events_any_clip": 23,
+        "false_events_any_clip": 18,
         "negative_hours_for_group": 4.42,
-        "false_alarms_per_hour_on_negatives": 1.357,
+        "false_alarms_per_hour_on_negatives": 0.905,
         "false_alarms_per_hour_by_source": {
-          "esc50": 5.892
+          "esc50": 3.928
         },
         "ambiguous_events": 0,
         "time_to_first_event_s_p50": null,
         "top_confusions": {
-          "esc50:glass_breaking": 12,
-          "us8k:gun_shot": 5,
-          "esc50:can_opening": 4,
-          "esc50:mouse_click": 1,
-          "esc50:sneezing": 1
+          "esc50:glass_breaking": 11,
+          "esc50:can_opening": 3,
+          "us8k:gun_shot": 3,
+          "esc50:mouse_click": 1
         }
       },
       "scream": {
-        "threshold": 0.15,
+        "threshold": 0.3,
         "positive_clips": 26,
-        "recall": 0.7308,
-        "precision": 0.6129,
-        "true_events": 19,
-        "false_events_any_clip": 12,
+        "recall": 0.4231,
+        "precision": 0.6875,
+        "true_events": 11,
+        "false_events_any_clip": 5,
         "negative_hours_for_group": 4.356,
-        "false_alarms_per_hour_on_negatives": 1.148,
+        "false_alarms_per_hour_on_negatives": 0.459,
         "false_alarms_per_hour_by_source": {
-          "esc50": 2.885,
-          "us8k": 2.256,
-          "nonspeech7k": 7.923
+          "esc50": 1.923
         },
-        "ambiguous_events": 1,
+        "ambiguous_events": 0,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
-          "nonspeech7k:crying": 4,
-          "esc50:crying_baby": 3,
           "esc50:laughing": 2,
-          "esc50:sneezing": 1,
-          "us8k:siren": 1
+          "esc50:crying_baby": 2,
+          "nonspeech7k:crying": 1
         }
       },
       "crying": {
-        "threshold": 0.15,
+        "threshold": 0.3,
         "positive_clips": 99,
-        "recall": 0.7374,
-        "precision": 0.8588,
-        "true_events": 73,
-        "false_events_any_clip": 12,
+        "recall": 0.6869,
+        "precision": 0.9577,
+        "true_events": 68,
+        "false_events_any_clip": 3,
         "negative_hours_for_group": 4.442,
-        "false_alarms_per_hour_on_negatives": 2.477,
+        "false_alarms_per_hour_on_negatives": 0.675,
         "false_alarms_per_hour_by_source": {
-          "esc50": 4.808,
-          "nonspeech7k": 33.115
+          "esc50": 1.923,
+          "nonspeech7k": 5.519
         },
         "ambiguous_events": 0,
         "time_to_first_event_s_p50": 1.462,
         "top_confusions": {
-          "esc50:door_wood_creaks": 2,
-          "nonspeech7k:cough": 2,
-          "nonspeech7k:laugh": 2,
-          "nonspeech7k:yawm": 2,
-          "esc50:cat": 1
+          "esc50:door_wood_creaks": 1,
+          "esc50:cat": 1,
+          "nonspeech7k:laugh": 1
         }
       }
     }
@@ -196,20 +186,20 @@
         "threshold": 0.5,
         "positive_clips": 155,
         "recall": 0.8774,
-        "precision": 0.8774,
+        "precision": 0.9189,
         "true_events": 136,
-        "false_events_any_clip": 19,
+        "false_events_any_clip": 12,
         "negative_hours_for_group": 4.398,
-        "false_alarms_per_hour_on_negatives": 3.865,
+        "false_alarms_per_hour_on_negatives": 2.274,
         "false_alarms_per_hour_by_source": {
-          "esc50": 17.057
+          "esc50": 10.033
         },
         "ambiguous_events": 20,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
-          "esc50:can_opening": 9,
           "esc50:airplane": 3,
           "esc50:wind": 3,
+          "esc50:can_opening": 3,
           "esc50:glass_breaking": 2,
           "esc50:door_wood_knock": 1
         }
@@ -300,114 +290,106 @@
     },
     "groups": {
       "gunshot": {
-        "threshold": 0.7,
+        "threshold": 0.6,
         "positive_clips": 160,
-        "recall": 0.5375,
-        "precision": 0.8687,
-        "true_events": 86,
+        "recall": 0.6625,
+        "precision": 0.8908,
+        "true_events": 106,
         "false_events_any_clip": 13,
         "negative_hours_for_group": 4.736,
         "false_alarms_per_hour_on_negatives": 2.745,
         "false_alarms_per_hour_by_source": {
           "esc50": 8.696
         },
-        "ambiguous_events": 32,
+        "ambiguous_events": 33,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
-          "esc50:can_opening": 9,
+          "esc50:can_opening": 8,
           "esc50:rain": 2,
-          "esc50:footsteps": 1,
-          "esc50:clapping": 1
+          "esc50:clapping": 2,
+          "esc50:footsteps": 1
         }
       },
       "glass": {
-        "threshold": 0.15,
+        "threshold": 0.3,
         "positive_clips": 24,
         "recall": 0.875,
-        "precision": 0.6562,
+        "precision": 0.913,
         "true_events": 21,
-        "false_events_any_clip": 11,
+        "false_events_any_clip": 2,
         "negative_hours_for_group": 4.801,
-        "false_alarms_per_hour_on_negatives": 1.874,
+        "false_alarms_per_hour_on_negatives": 0.417,
         "false_alarms_per_hour_by_source": {
-          "esc50": 5.769
+          "esc50": 1.282
         },
         "ambiguous_events": 0,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
-          "esc50:pouring_water": 5,
-          "us8k:gun_shot": 2,
-          "esc50:can_opening": 1,
-          "esc50:mouse_click": 1,
-          "esc50:drinking_sipping": 1
+          "esc50:drinking_sipping": 1,
+          "esc50:pouring_water": 1
         }
       },
       "impact": {
-        "threshold": 0.2,
+        "threshold": 0.3,
         "positive_clips": 0,
         "recall": null,
         "precision": 0.0,
         "true_events": 0,
-        "false_events_any_clip": 35,
+        "false_events_any_clip": 28,
         "negative_hours_for_group": 4.769,
-        "false_alarms_per_hour_on_negatives": 2.097,
+        "false_alarms_per_hour_on_negatives": 1.048,
         "false_alarms_per_hour_by_source": {
-          "esc50": 6.547
+          "esc50": 3.273
         },
-        "ambiguous_events": 1,
+        "ambiguous_events": 0,
         "time_to_first_event_s_p50": null,
         "top_confusions": {
-          "esc50:glass_breaking": 20,
-          "us8k:gun_shot": 5,
-          "esc50:can_opening": 4,
-          "esc50:crackling_fire": 2,
-          "esc50:sneezing": 1
+          "esc50:glass_breaking": 19,
+          "us8k:gun_shot": 4,
+          "esc50:can_opening": 3,
+          "esc50:fireworks": 1,
+          "esc50:crackling_fire": 1
         }
       },
       "scream": {
-        "threshold": 0.15,
+        "threshold": 0.3,
         "positive_clips": 44,
-        "recall": 0.6136,
-        "precision": 0.675,
-        "true_events": 27,
-        "false_events_any_clip": 13,
+        "recall": 0.4545,
+        "precision": 0.8333,
+        "true_events": 20,
+        "false_events_any_clip": 4,
         "negative_hours_for_group": 4.728,
-        "false_alarms_per_hour_on_negatives": 0.846,
+        "false_alarms_per_hour_on_negatives": 0.423,
         "false_alarms_per_hour_by_source": {
-          "esc50": 2.564
+          "esc50": 1.282
         },
         "ambiguous_events": 1,
         "time_to_first_event_s_p50": 0.975,
         "top_confusions": {
-          "esc50:crying_baby": 7,
-          "esc50:crow": 2,
-          "nonspeech7k:crying": 2,
+          "esc50:crying_baby": 2,
           "esc50:coughing": 1,
-          "esc50:cat": 1
+          "esc50:crow": 1
         }
       },
       "crying": {
-        "threshold": 0.15,
+        "threshold": 0.3,
         "positive_clips": 146,
-        "recall": 0.5137,
-        "precision": 0.8621,
-        "true_events": 75,
-        "false_events_any_clip": 12,
+        "recall": 0.4795,
+        "precision": 0.9333,
+        "true_events": 70,
+        "false_events_any_clip": 5,
         "negative_hours_for_group": 4.801,
-        "false_alarms_per_hour_on_negatives": 2.291,
+        "false_alarms_per_hour_on_negatives": 1.041,
         "false_alarms_per_hour_by_source": {
-          "esc50": 3.205,
-          "us8k": 1.545,
-          "nonspeech7k": 44.647
+          "esc50": 1.282,
+          "nonspeech7k": 26.788
         },
         "ambiguous_events": 0,
         "time_to_first_event_s_p50": 1.462,
         "top_confusions": {
-          "nonspeech7k:breath": 5,
-          "esc50:cat": 2,
-          "esc50:breathing": 2,
+          "nonspeech7k:breath": 3,
           "esc50:door_wood_creaks": 1,
-          "us8k:dog_bark": 1
+          "esc50:cat": 1
         }
       }
     }
@@ -417,8 +399,8 @@
       {
         "threshold": 0.1,
         "recall": 0.9677,
-        "precision": 0.75,
-        "fa_per_hour": 9.322
+        "precision": 0.7614,
+        "fa_per_hour": 8.867
       },
       {
         "threshold": 0.2,
@@ -429,38 +411,38 @@
       {
         "threshold": 0.3,
         "recall": 0.9548,
-        "precision": 0.8655,
-        "fa_per_hour": 4.775
+        "precision": 0.8862,
+        "fa_per_hour": 3.865
       },
       {
         "threshold": 0.4,
         "recall": 0.929,
-        "precision": 0.8727,
-        "fa_per_hour": 4.32
+        "precision": 0.9057,
+        "fa_per_hour": 2.956
       },
       {
         "threshold": 0.5,
         "recall": 0.8774,
-        "precision": 0.8774,
-        "fa_per_hour": 3.865
+        "precision": 0.9189,
+        "fa_per_hour": 2.274
       },
       {
         "threshold": 0.6,
         "recall": 0.6645,
-        "precision": 0.8803,
-        "fa_per_hour": 2.728
+        "precision": 0.9115,
+        "fa_per_hour": 2.046
       },
       {
         "threshold": 0.7,
         "recall": 0.4516,
-        "precision": 0.875,
-        "fa_per_hour": 1.819
+        "precision": 0.9333,
+        "fa_per_hour": 0.909
       },
       {
         "threshold": 0.8,
         "recall": 0.3032,
-        "precision": 0.9038,
-        "fa_per_hour": 0.909
+        "precision": 0.9592,
+        "fa_per_hour": 0.227
       },
       {
         "threshold": 0.9,
@@ -696,12 +678,12 @@
   },
   "runtime": {
     "windows": 295,
-    "latency_ms_p50": 4.74,
-    "latency_ms_p95": 5.26,
-    "realtime_cpu_share_of_one_core": 0.0095,
-    "rss_mb_before_model": 59.6,
-    "rss_mb_after_model": 120.8,
-    "rss_mb_after_run": 123.6,
+    "latency_ms_p50": 6.15,
+    "latency_ms_p95": 8.76,
+    "realtime_cpu_share_of_one_core": 0.0138,
+    "rss_mb_before_model": 60.5,
+    "rss_mb_after_model": 124.7,
+    "rss_mb_after_run": 128.2,
     "min_detection_delay_s": {
       "one_window_groups": 0.975,
       "two_window_groups": 1.462

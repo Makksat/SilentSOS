@@ -222,3 +222,34 @@ def test_stale_thread_cannot_refill_events_after_stop():
     mon.stop()
     mon._record(event, old_generation)
     assert mon.snapshot()["recentEvents"] == []
+
+
+def test_listen_replays_a_wav_and_counts_events(tmp_path):
+    import io
+
+    from silentsos_service.audio.listen import run
+
+    path = tmp_path / "x.wav"
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(np.zeros(SR * 3, dtype="<i2").tobytes())
+    src = WavFileAudioSource(path, realtime=False)
+    from silentsos_service.audio.detector import AudioEventDetector
+
+    det = AudioEventDetector(scream_classifier, DetectorConfig(min_windows=1, refractory_s=60))
+    src.start()
+    out = io.StringIO()
+    assert run(src, det, None, out=out, quiet=True) == 1
+    assert "EVENT scream" in out.getvalue()
+
+
+def test_check_microphone_reports_when_disabled_or_missing(monkeypatch):
+    from silentsos_service.audio import source as source_mod
+
+    def unavailable(enabled, device=None):
+        raise source_mod.MicrophoneUnavailable("no device")
+
+    monkeypatch.setattr(source_mod, "open_microphone", unavailable)
+    assert source_mod.check_microphone() == "no device"

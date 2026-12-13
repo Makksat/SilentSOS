@@ -11,7 +11,8 @@ from typing import Dict, Mapping, Tuple
 
 EVENT_GROUPS: Dict[str, Tuple[str, ...]] = {
     # YAMNet often scores real gunshots as "Explosion"; one group for both (dev split analysis).
-    "gunshot": ("Gunshot, gunfire", "Machine gun", "Fusillade", "Artillery fire", "Cap gun", "Explosion", "Boom"),
+    # "Cap gun" is left out: live test 2026-12-13, a hand clap scored 0.74 as "Cap gun".
+    "gunshot": ("Gunshot, gunfire", "Machine gun", "Fusillade", "Artillery fire", "Explosion", "Boom"),
     "glass": ("Glass", "Shatter"),
     "impact": ("Smash, crash", "Breaking", "Slam", "Thump, thud", "Slap, smack", "Whack, thwack", "Bang"),
     "scream": ("Screaming", "Yell", "Shout"),
