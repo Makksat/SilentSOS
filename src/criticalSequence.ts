@@ -99,7 +99,7 @@ export class CriticalSequenceMachine {
         this.interruptionStartedAt = null;
         this.clearCandidate();
       } else if (observation.pose === "closed-fist") {
-        this.reset("invalid-order");
+        return this.handleInterruption(now, "thumb-stage-not-observed");
       } else {
         return this.handleInterruption(now, "uncertain-pose");
       }
@@ -118,7 +118,7 @@ export class CriticalSequenceMachine {
       this.interruptionStartedAt = null;
       this.clearCandidate();
     } else if (observation.pose === "open-palm") {
-      this.reset("invalid-order");
+      return this.handleInterruption(now, "sequence-reversed");
     } else {
       return this.handleInterruption(now, "uncertain-pose");
     }
@@ -165,7 +165,10 @@ export class CriticalSequenceMachine {
       stage: this.stage,
       previousStage: this.previousStage,
       confirmedNow,
-      overridesStandard: this.stage === "thumb-folded" || this.stage === "completed",
+      // Only a completed sequence replaces the standard signal. An in-progress
+      // thumb-folded stage must never cancel an open-palm countdown: a relaxed
+      // thumb near the fold threshold would otherwise reset it repeatedly.
+      overridesStandard: this.stage === "completed",
       resetReason: this.resetReason,
       candidatePose: this.candidatePose,
       stageStabilityMs: this.candidateStartedAt === null ? 0 : Math.max(0, now - this.candidateStartedAt),

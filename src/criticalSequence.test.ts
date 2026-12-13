@@ -39,12 +39,15 @@ describe("CriticalSequenceMachine", () => {
   });
 
   it("rejects invalid order and requires the same hand", () => {
-    const machine = new CriticalSequenceMachine();
-    hold(machine, "open-palm", 0, 400);
-    expect(machine.process({ timestampMs: 500, handId: "hand-a", pose: "closed-fist" }).stage).toBe("idle");
+    const wrongOrder = new CriticalSequenceMachine();
+    hold(wrongOrder, "open-palm", 0, 400);
+    const rejected = hold(wrongOrder, "closed-fist", 500, 1_300);
+    expect(rejected.stage).toBe("idle");
+    expect(rejected.resetReason).toBe("thumb-stage-not-observed");
 
-    hold(machine, "open-palm", 600, 1_000, "hand-a");
-    const switched = machine.process({ timestampMs: 1_100, handId: "hand-b", pose: "thumb-folded" });
+    const switchedHand = new CriticalSequenceMachine();
+    hold(switchedHand, "open-palm", 0, 400, "hand-a");
+    const switched = switchedHand.process({ timestampMs: 500, handId: "hand-b", pose: "thumb-folded" });
     expect(switched.stage).toBe("idle");
     expect(switched.resetReason).toBe("hand-changed");
   });

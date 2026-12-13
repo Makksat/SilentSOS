@@ -42,3 +42,16 @@ export function makeHandLandmarks(
     z: (point.z ?? 0) * scale,
   }));
 }
+
+// A realistic relaxed open palm: the thumb is spread outward beside the index
+// finger but its tip is closer than 0.95 palm sizes to the palm center. The
+// longer wrist-to-middle-knuckle distance mirrors real hand proportions.
+export function makeSpreadThumbPalmLandmarks(mirrored = false): HandLandmark[] {
+  const points = makeHandLandmarks("open-palm");
+  points[0] = { x: 0, y: 1.2, z: 0 };
+  points[1] = { x: -0.3, y: 0.85, z: 0 };
+  points[2] = { x: -0.45, y: 0.65, z: 0 };
+  points[3] = { x: -0.55, y: 0.5, z: 0 };
+  points[4] = { x: -0.6, y: 0.4, z: 0 };
+  return points.map((point) => ({ x: mirrored ? -point.x : point.x, y: point.y, z: point.z ?? 0 }));
+}

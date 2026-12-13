@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import {
+  HAND_CONNECTIONS,
+  containedVideoRect,
+  skeletonState,
+  toCanvasPoints,
+} from "./handSkeleton";
+
+describe("hand skeleton overlay", () => {
+  it("connects all 21 MediaPipe hand landmarks with 21 bones", () => {
+    expect(HAND_CONNECTIONS).toHaveLength(21);
+    const used = new Set(HAND_CONNECTIONS.flat());
+    expect([...used].sort((a, b) => a - b)).toEqual(Array.from({ length: 21 }, (_, i) => i));
+  });
+
+  it("maps normalized landmarks into a letterboxed object-fit: contain video", () => {
+    const rect = containedVideoRect(640, 480, 800, 400);
+    expect(rect.width).toBeCloseTo(533.33, 1);
+    expect(rect.height).toBe(400);
+    expect(rect.x).toBeCloseTo(133.33, 1);
+    expect(rect.y).toBe(0);
+    const [center, corner] = toCanvasPoints([{ x: 0.5, y: 0.5 }, { x: 1, y: 1 }], rect);
+    expect(center).toEqual({ x: 400, y: 200 });
+    expect(corner?.x).toBeCloseTo(666.67, 1);
+    expect(corner?.y).toBe(400);
+  });
+
+  it("returns an empty rectangle before the video has dimensions", () => {
+    expect(containedVideoRect(0, 0, 800, 400)).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+  });
+
+  it("colors the skeleton by recognition state", () => {
+    expect(skeletonState({ phase: "idle", criticalStage: "idle" })).toBe("detected");
+    expect(skeletonState({ phase: "validating", criticalStage: "open-palm" })).toBe("counting");
+    expect(skeletonState({ phase: "awaiting-release", criticalStage: "idle" })).toBe("confirmed");
+    expect(skeletonState({ phase: "validating", criticalStage: "thumb-folded" })).toBe("critical");
+    expect(skeletonState({ phase: "idle", criticalStage: "completed" })).toBe("critical");
+  });
+});

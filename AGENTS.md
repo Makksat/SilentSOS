@@ -8,6 +8,6 @@
 - Require a genuine gesture release before rearming an incident.
 - Store incident metadata and AI-generated text only. Optional evidence requires explicit consent, remains bounded in memory, and must be cleared on withdrawal, stop, reload, expiry, or deletion. Never persist landmarks or biometric data.
 - Keep MediaPipe WASM and model files in `public/`; runtime CDN dependencies are prohibited.
-- Keep local VLM support optional and serialized. Alerts must never depend on contextual analysis availability or output.
+- Local VLM contextual analysis was removed on 2026-12-12 (see `docs/project-memory/DECISIONS.md`). Any future model beyond gesture recognition must stay optional and serialized, and alerts must never depend on its availability or output.
 - Critical assistance remains experimental until physically accepted with both hands. Never present geometry as proof of danger or a trapped thumb.
 - Before handoff, run `npm test` and `npm run build`, and record truthful results in `PROJECT_STATE.md`.

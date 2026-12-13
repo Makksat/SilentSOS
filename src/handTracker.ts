@@ -24,7 +24,6 @@ export class SingleHandTracker {
   constructor(
     private readonly missingToleranceMs = 500,
     private readonly maximumWristDistance = 0.45,
-    private readonly handednessFlipDistance = 0.18,
   ) {}
 
   identify(timestampMs: number, handedness: string, wrist: WristPoint): HandIdentity {
@@ -32,12 +31,9 @@ export class SingleHandTracker {
     const wristDistance = this.current
       ? Math.hypot(wrist.x - this.current.wrist.x, wrist.y - this.current.wrist.y)
       : Number.POSITIVE_INFINITY;
-    const handednessIsContinuous =
-      this.current?.handedness === handedness || wristDistance <= this.handednessFlipDistance;
     const isSameHand =
       this.current !== null &&
       timestampMs - this.current.lastSeenAt <= this.missingToleranceMs &&
-      handednessIsContinuous &&
       wristDistance <= this.maximumWristDistance;
 
     let updated: TrackedHand;
@@ -51,7 +47,7 @@ export class SingleHandTracker {
     } else {
       updated = {
         id: this.current.id,
-        handedness: this.current.handedness,
+        handedness,
         wrist,
         lastSeenAt: timestampMs,
       };

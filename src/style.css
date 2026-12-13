@@ -117,6 +117,10 @@ h2 { margin-bottom: 0; font-size: 1rem; letter-spacing: -0.015em; }
 
 .video-stage { position: relative; height: clamp(360px, calc(100vh - 190px), 820px); overflow: hidden; border-radius: 10px; background: #030507; border: 1px solid #1c2531; }
 video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); display: block; }
+.hand-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
+.skeleton-toggle { display: flex; align-items: center; gap: 7px; margin-left: auto; color: #cbd3dd; font-size: 0.78rem; cursor: pointer; }
+.skeleton-toggle input { width: 17px; height: 17px; accent-color: var(--green); }
+.skeleton-toggle + .evidence-consent { margin-left: 14px; }
 .video-placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; background: radial-gradient(circle, #121923, #080b10 65%); }
 .video-placeholder[hidden] { display: none; }
 .palm-icon { width: 64px; height: 64px; display: grid; place-items: center; margin-bottom: 14px; border: 1px solid #293445; border-radius: 50%; font-size: 1.8rem; filter: grayscale(1); }
@@ -148,6 +152,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .sidebar-status { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; padding: 7px 10px; border-radius: 8px; background: rgba(255, 190, 92, 0.06); color: var(--muted); font-size: 0.76rem; }
 .sidebar-status strong { color: var(--amber); text-align: right; }
 .sidebar-status strong.critical { color: var(--accent); }
+.manual-critical { width: 100%; margin-top: 7px; color: #ff9a9c; background: rgba(255, 91, 94, 0.08); border-color: rgba(255, 91, 94, 0.4); font-size: 0.76rem; }
 .validation-block { padding: 14px 2px 10px; }
 .validation-labels { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; font-size: 0.86rem; color: #bac3cf; }
 .validation-labels strong { color: #f3f6fa; font-variant-numeric: tabular-nums; }
@@ -158,13 +163,16 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .metric-card { padding: 8px; border: 1px solid #202a37; border-radius: 8px; background: rgba(7, 10, 15, 0.4); min-width: 0; }
 .metric-card span { display: block; margin-bottom: 5px; color: var(--muted); font-size: 0.75rem; }
 .metric-card strong { display: block; overflow-wrap: anywhere; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.metric-card.vlm-card { grid-column: 1 / -1; }
 .diagnostics { margin-top: 12px; border-top: 1px solid #202a37; color: var(--muted); font-size: 0.78rem; }
 .diagnostics summary { padding: 12px 2px 2px; cursor: pointer; color: #aeb8c5; font-weight: 700; }
 .diagnostics dl { margin: 10px 0 0; display: grid; gap: 5px; }
 .diagnostics dl div { display: flex; justify-content: space-between; gap: 16px; }
 .diagnostics dt, .diagnostics dd { margin: 0; }
 .diagnostics dd { color: #d7dde6; text-align: right; font-variant-numeric: tabular-nums; }
+.calibration-controls { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #202a37; }
+.calibration-controls label { display: flex; gap: 7px; align-items: center; color: #cbd3dd; }
+.calibration-controls span { text-align: right; }
+.calibration-controls button { min-height: 30px; border: 1px solid #303b4a; border-radius: 7px; color: #d5dce5; background: transparent; cursor: pointer; }
 
 .incident-panel { grid-column: 1 / -1; padding: 12px; }
 .incident-list { display: grid; gap: 10px; }
@@ -181,22 +189,11 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .incident-topline::-webkit-details-marker { display: none; }
 .incident-topline time { color: var(--muted); font-size: 0.79rem; }
 .incident-status { font-weight: 750; }
-.incident-details { display: grid; grid-template-columns: 0.7fr 0.8fr 1.3fr 0.8fr; gap: 12px; }
+.incident-details { display: grid; grid-template-columns: 0.8fr 0.9fr 0.8fr 1.3fr 0.8fr; gap: 12px; }
 .incident-details div { padding: 9px 10px; border-radius: 8px; background: #111721; }
 .incident-details span { display: block; color: var(--muted); font-size: 0.72rem; margin-bottom: 4px; }
 .incident-details strong { font-size: 0.85rem; }
 .critical-disclaimer { margin: 10px 0 0; color: #ff9a9c; font-size: 0.76rem; }
-.intelligence-block { margin-top: 12px; padding: 12px; border: 1px solid #293546; border-radius: 9px; background: #0d131c; }
-.intelligence-block.pending, .intelligence-block.analyzing { border-color: rgba(255, 190, 92, 0.28); }
-.intelligence-block.completed { border-color: rgba(65, 214, 163, 0.25); }
-.intelligence-block.failed, .intelligence-block.unavailable { border-color: rgba(255, 91, 94, 0.22); }
-.intelligence-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.intelligence-heading strong { font-size: 0.82rem; }
-.intelligence-heading span { color: var(--muted); font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.06em; }
-.intelligence-block p, .intelligence-block ul { margin: 0 0 8px; color: #c9d1dc; font-size: 0.82rem; line-height: 1.45; }
-.intelligence-block ul { padding-left: 18px; }
-.intelligence-block small { display: block; margin-top: 5px; color: var(--muted); font-size: 0.72rem; }
-.intelligence-block .intelligence-limit { color: var(--muted); }
 .evidence-block { margin-top: 12px; padding: 12px; border: 1px solid #293546; border-radius: 9px; background: #0d131c; }
 .evidence-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .evidence-heading strong { font-size: 0.82rem; }
@@ -234,6 +231,7 @@ footer { justify-content: space-between; gap: 16px; margin-top: 9px; color: #687
   .camera-panel, .recognition-panel, .incident-panel { padding: 9px; }
   .button-label { display: none; }
   .evidence-consent { width: 100%; margin-left: 0; }
+  .skeleton-toggle, .skeleton-toggle + .evidence-consent { margin-left: 0; }
   .incident-details { grid-template-columns: 1fr; }
   .evidence-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .incident-topline { align-items: flex-start; flex-direction: column; gap: 5px; }
