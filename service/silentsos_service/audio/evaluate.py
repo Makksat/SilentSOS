@@ -38,7 +38,9 @@ SERVICE_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_DATA = SERVICE_DIR / "data" / "audio"
 DEFAULT_OUT = SERVICE_DIR / "models" / "audio_metrics.json"
 LABELS = sorted(LABEL_TO_GROUP)  # cached columns
-THRESHOLD_GRID = [round(x, 2) for x in np.arange(0.1, 0.951, 0.05)]
+# Lowest threshold considered is 0.3: below it, live claps and jingling keys fired glass/impact
+# (Maksat's Mac test 2026-12-13), which the clip datasets did not show.
+THRESHOLD_GRID = [round(x, 2) for x in np.arange(0.3, 0.951, 0.05)]
 
 # ESC-50 categories that are the target sound of a group (everything else is a negative).
 ESC_TARGETS = {"glass_breaking": "glass", "crying_baby": "crying"}
@@ -122,8 +124,10 @@ def build_cache(clips: List[Clip], data: Path, latencies: List[float]) -> Dict[s
     cached: Dict[str, np.ndarray] = {}
     if cache_file.exists():
         with np.load(cache_file) as npz:
-            if list(npz["__labels__"]) == LABELS:
-                cached = {k: npz[k] for k in npz.files if k != "__labels__"}
+            stored = list(npz["__labels__"])
+            if set(LABELS) <= set(stored):  # a superset still works: keep only today's columns
+                cols = [stored.index(label) for label in LABELS]
+                cached = {k: npz[k][:, cols] for k in npz.files if k != "__labels__"}
     missing = [c for c in clips if str(c.path.relative_to(data)) not in cached]
     if missing:
         clf = YamnetClassifier()
