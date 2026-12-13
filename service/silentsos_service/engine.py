@@ -77,6 +77,7 @@ class Engine:
         shadow: Optional[Any] = None,
         audio: Optional[Any] = None,
         risk: Optional[Any] = None,
+        recorder: Optional[Any] = None,
     ) -> None:
         self._recognizer = recognizer
         self._incidents = incidents
@@ -89,6 +90,8 @@ class Engine:
         self._audio = audio
         # Optional advisory risk score (RiskScorer). Reads decisions, never feeds back.
         self._risk = risk
+        # Optional opt-in session recorder (SessionRecorder). Writes after every decision.
+        self._recorder = recorder
         self._audio_seen_ms = float("-inf")
         self.metrics = Metrics()
         self._source: Optional[FrameSource] = None
@@ -131,6 +134,12 @@ class Engine:
             except Exception:  # noqa: BLE001 - experimental; must never break monitoring
                 log.exception("shadow distress classifier failed")
         risk = self._update_risk(processed, frame.timestamp_ms, shadow) if self._risk is not None else None
+        if self._recorder is not None:
+            try:
+                landmarks = result["landmarks"][0] if result.get("landmarks") else None
+                self._recorder.record(frame.timestamp_ms, aspect, processed.to_wire(), landmarks, shadow, change)
+            except Exception:  # noqa: BLE001 - recording is optional; must never break monitoring
+                log.exception("session recording failed")
         total_ms = (time.perf_counter() - started) * 1000
         self.metrics.record(latency_ms, total_ms)
         self.latest_frame = frame
@@ -191,6 +200,11 @@ class Engine:
             self._running = True
             self._thread = threading.Thread(target=self._loop, args=(self._generation,), name="engine", daemon=True)
             self._thread.start()
+            if self._recorder is not None:
+                try:
+                    self._recorder.open()
+                except Exception:  # noqa: BLE001 - recording is optional
+                    log.exception("could not open session recording")
             if self._audio is not None:
                 # Inside the lock so a concurrent stop() cannot run before it and leave the mic open.
                 self._audio.start()  # never raises; failures show up in its snapshot
@@ -215,6 +229,11 @@ class Engine:
             self._pipeline.reset()
             if self._audio is not None:
                 self._audio.stop()  # drops buffered audio, scores and recent events
+            if self._recorder is not None:
+                try:
+                    self._recorder.close()
+                except Exception:  # noqa: BLE001 - recording is optional
+                    log.exception("could not close session recording")
         if was_running:
             self._emit({"type": "status", **self.status(), "reason": reason})
 

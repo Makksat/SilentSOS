@@ -6,7 +6,7 @@
 - Keep gesture timing deterministic and covered by focused unit tests.
 - Use monotonic time for inference and validation. Never merge validation across stale frames or hand changes.
 - Require a genuine gesture release before rearming an incident.
-- Store incident metadata and AI-generated text only. Optional evidence requires explicit consent, remains bounded in memory, and must be cleared on withdrawal, stop, reload, expiry, or deletion. Never persist landmarks or biometric data.
+- Store incident metadata and AI-generated text only. Optional evidence requires explicit consent, remains bounded in memory, and must be cleared on withdrawal, stop, reload, expiry, or deletion. Never persist landmarks or biometric data, except the opt-in `--record-session` measurement recordings (D-20261213-4): off by default, local git-ignored `service/data/sessions/`, landmarks and gesture state only, never images or audio, never committed or sent anywhere.
 - Keep MediaPipe WASM and model files in `public/`; runtime CDN dependencies are prohibited.
 - Local VLM contextual analysis was removed on 2026-12-12 (see `docs/project-memory/DECISIONS.md`). Any future model beyond gesture recognition must stay optional and serialized, and alerts must never depend on its availability or output.
 - Critical assistance remains experimental until physically accepted with both hands. Never present geometry as proof of danger or a trapped thumb.

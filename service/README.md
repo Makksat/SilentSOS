@@ -58,6 +58,20 @@ creates, upgrades or blocks an incident. Retrain/evaluate:
 annotation cache in `data/hagrid/`). Metrics: `models/distress_pose_metrics.json`;
 attribution: `models/NOTICE.md`.
 
+## Measuring miss rates (opt-in recording)
+
+Off by default. With `--record-session` each Start..Stop writes
+`data/sessions/session-<time>.jsonl` (git-ignored, local only): per inference
+the rule state, the shadow classifier output and the 21 hand landmarks. No
+images, no audio. Three terminals:
+
+```bash
+.venv/bin/python -m silentsos_service --distress-shadow --record-session --notify-config /nonexistent   # 1: service, phone alerts off
+.venv/bin/python -m silentsos_service.session_protocol                  # 2: after pressing Start; speaks the cues
+.venv/bin/python -m silentsos_service.session_report                    # 3: after Stop; per-hand miss rates
+.venv/bin/python -m silentsos_service.session_report --delete-all       # remove all recordings
+```
+
 ## API
 
 - `GET /health`, `GET /incidents`, `GET /metrics` (JSON)

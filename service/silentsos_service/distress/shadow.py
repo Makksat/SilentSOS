@@ -64,4 +64,5 @@ class ShadowDistress:
             "stage": snapshot.stage,
             "wouldConfirmNow": snapshot.confirmed_now,
             "wouldConfirmTotal": self.would_confirm,
+            "resetReason": snapshot.reset_reason,
         }
