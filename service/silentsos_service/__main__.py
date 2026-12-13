@@ -95,7 +95,13 @@ def main() -> None:
         from .audio.yamnet import YamnetClassifier, load_thresholds
 
         if args.audio_mic:
+            from .audio.source import check_microphone
+
             device = int(args.audio_device) if args.audio_device and args.audio_device.isdigit() else args.audio_device
+            # Main thread on purpose: this is where macOS can show the microphone permission prompt.
+            problem = check_microphone(device)
+            if problem:
+                log.error("MICROPHONE NOT AVAILABLE (video monitoring continues): %s", problem)
             audio_factory = lambda: open_microphone(enabled=True, device=device)  # noqa: E731
             label = "microphone"
             log.warning("EXPERIMENTAL microphone audio events ON (advisory only, audio kept in memory, never stored)")

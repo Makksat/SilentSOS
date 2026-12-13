@@ -1,0 +1,5 @@
+# Optional: live microphone for audio events (--audio-mic, audio.listen --mic). Not needed otherwise.
+# pip install --no-deps -r requirements-audio.txt
+sounddevice==0.5.6
+cffi==2.1.1
+pycparser==3.12
