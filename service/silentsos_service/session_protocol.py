@@ -23,6 +23,7 @@ from typing import Callable, Optional
 from .session_log import DEFAULT_DIR
 
 ATTEMPT_S = 6.0   # time given for palm -> thumb -> fist
+STEP_S = 1.5      # spoken "Palm" / "Thumb in" / "Fist" spacing inside an attempt
 REST_S = 3.0      # hand down between attempts
 SWITCH_S = 15.0   # hands out of frame between the two hands
 NEGATIVE_S = 30.0  # ordinary movement, no gesture
@@ -56,17 +57,23 @@ def run(
             out.flush()
 
         cue("begin", reps=reps, hands=hands, attemptS=ATTEMPT_S)
-        speak("Get ready. Starting in five seconds.")
-        sleep(5)
+        speak("Get ready. Each time: open palm to the camera, fold the thumb across the palm, "
+              "then close the fingers over the thumb. Starting in ten seconds.")
+        sleep(10)
         for h_index, hand in enumerate(hands):
             if h_index:
                 speak("Hands down and out of the frame.")
                 cue("pause")
                 sleep(SWITCH_S)
             for i in range(1, reps + 1):
-                speak(f"{hand} hand, {i}. Go.")
+                speak(f"{hand} hand, {i}. Palm.")
                 cue("critical", hand=hand, rep=i)
-                sleep(ATTEMPT_S)
+                # Paced sub-cues so every attempt is the same gesture at the same speed.
+                sleep(STEP_S)
+                speak("Thumb in.")
+                sleep(STEP_S)
+                speak("Fist.")
+                sleep(ATTEMPT_S - 2 * STEP_S)
                 speak("Down.")
                 cue("rest", hand=hand, rep=i)
                 sleep(REST_S)

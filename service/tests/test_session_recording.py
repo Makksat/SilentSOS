@@ -74,7 +74,7 @@ def test_protocol_writes_cues_in_order(tmp_path):
         ("right", 1), ("right", 2), ("left", 1), ("left", 2)]
     assert kinds.count("pause") == 1 and kinds.count("negative") == 1
     assert all(b["wall"] >= a["wall"] for a, b in zip(cues, cues[1:]))
-    assert spoken[1].startswith("right hand, 1")
+    assert spoken[1].startswith("right hand, 1") and spoken[2:4] == ["Thumb in.", "Fist."]
 
 
 def frame(wall, stage="idle", confirmed=False, shadow_confirmed=False, standard=False, hand=True):
