@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   HAND_CONNECTIONS,
+  drawHandSkeleton,
   containedVideoRect,
+  skeletonIsStale,
   skeletonState,
   toCanvasPoints,
 } from "./handSkeleton";
@@ -35,5 +37,42 @@ describe("hand skeleton overlay", () => {
     expect(skeletonState({ phase: "awaiting-release", criticalStage: "idle" })).toBe("confirmed");
     expect(skeletonState({ phase: "validating", criticalStage: "thumb-folded" })).toBe("critical");
     expect(skeletonState({ phase: "idle", criticalStage: "completed" })).toBe("critical");
+  });
+
+  it("treats an overlay older than its frame budget as stale so it never outlives the hand", () => {
+    // Regression (live check 2026-12-12): a skeleton stayed on the live video while
+    // inference was paused/throttled and diagnostics already said "No detection".
+    expect(skeletonIsStale(null, 1_000)).toBe(false);
+    expect(skeletonIsStale(1_000, 1_250)).toBe(false);
+    expect(skeletonIsStale(1_000, 1_301)).toBe(true);
+    expect(skeletonIsStale(1_000, 1_600, 700)).toBe(false);
+  });
+
+  it("hides the overlay layer itself when there is no hand, not only its pixels", () => {
+    // Regression (live check in Firefox, 2026-12-12): with "No detection" on every
+    // message the last skeleton stayed visible; clearRect alone did not repaint.
+    (globalThis as { window?: unknown }).window ??= { devicePixelRatio: 1 };
+    const calls: string[] = [];
+    const context = new Proxy({}, {
+      get: (_target, name) => (typeof name === "string" && !["lineWidth", "lineCap", "strokeStyle", "fillStyle"].includes(name)
+        ? () => calls.push(name)
+        : undefined),
+      set: () => true,
+    });
+    const canvas = {
+      clientWidth: 800, clientHeight: 400, width: 800, height: 400,
+      style: { visibility: "" },
+      getContext: () => context,
+    } as unknown as HTMLCanvasElement;
+    const hand = Array.from({ length: 21 }, (_, i) => ({ x: i / 21, y: 0.5 }));
+
+    drawHandSkeleton(canvas, { videoWidth: 640, videoHeight: 480 }, hand, "counting");
+    expect(canvas.style.visibility).toBe("visible");
+    expect(calls).toContain("stroke");
+
+    calls.length = 0;
+    drawHandSkeleton(canvas, { videoWidth: 640, videoHeight: 480 }, null, "detected");
+    expect(calls).toEqual(["clearRect"]);
+    expect(canvas.style.visibility).toBe("hidden");
   });
 });

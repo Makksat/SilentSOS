@@ -20,3 +20,27 @@ Status: active   Refs: src/recognitionPipeline.ts, PROJECT_STATE.md Mission 05 c
 Context: review `reports/vlm-decision.md` found it slow on CPU, usually unavailable, advisory-only text and never in the alert path.  Decision (user, 2026-12-12): remove the Ollama gateway, client, single-frame and temporal reports and their UI; keep consent-based still-frame evidence.  Rejected: keeping it disabled in code during the Python move.
 Restore: last committed version `git checkout faf90d5 -- viteOllamaPlugin.ts vite.config.ts src/localIntelligence.ts src/localIntelligence.test.ts src/incidentPresentation.ts scripts/`; the newer uncommitted contract work is in `refs/backup/pre-vlm-removal-20261212`.
 Status: active   Refs: PROJECT_STATE.md Mission 05 checkpoint F
+
+## D-20261212-4: Python core service on a stdlib-heavy, minimal stack
+Context: step 1 of the Python move (reports/silentsos-ideas-architecture-review.md §9).  Decision: `service/` on Python 3.11, mediapipe 0.10.21 (newest Intel-Mac wheel) installed with `--no-deps` (no jax/sentencepiece), OpenCV, `websockets` for WS + read-only HTTP, stdlib sqlite3; UI is opt-in via `?source=service`, browser mode unchanged; parity proven by a TS-generated golden trace replayed in pytest.
+Rejected: FastAPI/aiohttp (more deps, not needed yet); rewriting the UI; porting consent evidence and calibration now (stay browser-only).
+Status: active   Refs: service/README.md, parity/pipelineGolden.test.ts, PROJECT_STATE.md step 1
+
+## D-20261212-5: AGENTS.md local-first rule reworded for the Python service
+Context: the service processes frames outside the browser.  Decision: frames/landmarks "never leave the device"; the loopback-only `service/` is the one allowed backend; browser-only mode must keep working.
+Rejected: keeping "never leave the browser" (contradicts the approved step 1).  Status: active (user approval 2026-12-12 23:11).  Refs: AGENTS.md, service/
+
+## D-20261212-6: phone alerts through a self-hosted ntfy, stdlib HTTP
+Context: Maksat is the operator and wants alerts on his phone; no third-party cloud for alert content; future police/ambulance call only after human confirmation.  Decision: `NtfyNotifier` behind the existing notifier interface using `urllib` (no new dependency), off by default, metadata-only payload, async worker so alerts never wait on the network; ntfy server v2.38.4 runs in Docker on the Mac (not supported natively on macOS) with `auth-default-access: deny-all`; outside access only through a VPN (Tailscale or WireGuard), never a port forward.  iPhone instant delivery needs `upstream-base-url: https://ntfy.sh`, which sends only a message id and topic hash; left commented out; Maksat chose to keep it off for now (2026-12-12).
+Rejected: ntfy.sh public server, Telegram/Pushover/FCM direct (content through a third party); requests/httpx (stdlib suffices); any call/SMS to emergency services (dispatch stays simulated).
+Status: active   Refs: docs/phone-alerts.md, service/silentsos_service/notifier.py, PROJECT_STATE.md step 2
+
+## D-20261213-1: distress-pose classifier trained on HaGRIDv2 landmarks, shadow only
+Context: step 2 of the review (Signal for Help / critical sequence on both hands); Maksat prefers public data over recording people.  Decision: per-frame 4-class pose classifier (open-palm, thumb-folded = HaGRID "four", closed-fist, other) on HaGRIDv2's MediaPipe landmarks, numpy MLP (1.5k params), mirror augmentation instead of a handedness input; the existing CriticalSequenceMachine supplies order and timing. Runs only as `--distress-shadow`, after the incident decision, never alerting.
+Rejected: Roboflow "Signal for Help" sets (tiny, images only, NC or unstated licenses); downloading HaGRID images (not needed, 100+ GB); sequence models (GRU/1D-CNN) before per-frame poses are proven live; scikit-learn (numpy suffices); replacing the rules now (needs live evidence and Maksat's decision).
+Status: active   Refs: service/silentsos_service/distress/, service/models/, PROJECT_STATE.md step 3
+
+## D-20261213-2: YAMNet audio events as an advisory signal, microphone off by default
+Context: review idea 5 / step 4; workplace audio is legally sensitive in Italy.  Decision: pretrained YAMNet TFLite through MediaPipe (already a dependency, 4.1 MB, Apache-2.0), label groups + per-group thresholds chosen on public dev data (≤ 3 FA/h, since audio alone only reaches "watch" in the risk score); gunshot and explosion merged (YAMNet labels real shots "Explosion"); single-window events for impulsive sounds. Evaluated on ESC-50/UrbanSound8K/Nonspeech7k/LibriSpeech, never trained on them. `--audio-mic` exists but is off; sounddevice not added to the lock file.
+Rejected: fine-tuning a head now (no in-room data; NC datasets); PANNs/EfficientAT (bigger, extra deps); any audio storage or speech content; audio as a standalone alarm.
+Status: active   Refs: service/silentsos_service/audio/, docs/audio-events.md, PROJECT_STATE.md step 4

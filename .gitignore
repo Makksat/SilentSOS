@@ -2,3 +2,8 @@ node_modules/
 dist/
 .DS_Store
 *.log
+__pycache__/
+.pytest_cache/
+service/.venv/
+service/data/
+service/bench/results/

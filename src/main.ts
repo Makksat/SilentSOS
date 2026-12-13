@@ -23,7 +23,8 @@ import {
   type IncidentStatus,
 } from "./incidentHistory";
 import { CalibrationTraceRecorder } from "./calibrationTrace";
-import { drawHandSkeleton, skeletonState } from "./handSkeleton";
+import { drawHandSkeleton, skeletonIsStale, skeletonState } from "./handSkeleton";
+import { ServiceClient, serviceUrlFromSearch, type ServiceMessage } from "./serviceClient";
 
 const INFERENCE_INTERVAL_MS = 100;
 const LOCATION_LABEL = "Demo Zone · Station 01";
@@ -82,6 +83,7 @@ const calibrationConsent = requireElement<HTMLInputElement>("calibration-consent
 const calibrationStatus = requireElement("calibration-status");
 const calibrationDownload = requireElement<HTMLButtonElement>("calibration-download");
 const calibrationClear = requireElement<HTMLButtonElement>("calibration-clear");
+const servicePreview = requireElement<HTMLImageElement>("service-preview");
 
 const recognitionPipeline = new GestureRecognitionPipeline();
 const frameEvidenceBuffer = new FrameEvidenceBuffer();
@@ -97,12 +99,26 @@ let lastInferenceStartedAt = -Infinity;
 let lastInferenceCompletedAt: number | null = null;
 let smoothedFps: number | null = null;
 let frameCaptureIntervalId: number | null = null;
+// Optional local Python core service (?source=service). When set, the service
+// owns camera, recognition and the incident log; this page is the operator screen.
+const serviceUrl = serviceUrlFromSearch(location.search, location.hostname);
+let serviceClient: ServiceClient | null = null;
+let servicePreviewUrl: string | null = null;
+let serviceFrameSize = { videoWidth: 0, videoHeight: 0 };
+// When the overlay last showed a hand; a watchdog clears it if no fresh result follows.
+let skeletonDrawnAt: number | null = null;
 const incidentHistory = loadIncidentHistory(localStorage);
-let incidents = incidentHistory.incidents;
+let incidents = serviceUrl ? [] : incidentHistory.incidents;
 const canPersistIncidentHistory = incidentHistory.canPersist;
 
-startButton.addEventListener("click", () => void startMonitoring());
-stopButton.addEventListener("click", () => stopMonitoring("Monitoring stopped"));
+startButton.addEventListener("click", () => {
+  if (serviceUrl) requestServiceStart();
+  else void startMonitoring();
+});
+stopButton.addEventListener("click", () => {
+  if (serviceUrl) serviceClient?.send({ type: "stop" });
+  else stopMonitoring("Monitoring stopped");
+});
 fullscreenButton.addEventListener("click", () => void toggleCameraFullscreen());
 incidentList.addEventListener("click", handleIncidentAction);
 evidenceConsent.addEventListener("change", handleEvidenceConsentChange);
@@ -113,9 +129,34 @@ calibrationClear.addEventListener("click", clearCalibrationTrace);
 document.addEventListener("fullscreenchange", updateFullscreenUi);
 window.addEventListener("beforeunload", stopMediaTracks);
 
+// Overlay watchdog: inference can pause (background tab, throttled window, slow
+// frame, lost service) while the video keeps playing. Never leave an old hand drawn.
+function clearStaleSkeleton(): void {
+  if (!skeletonIsStale(skeletonDrawnAt, performance.now())) return;
+  drawHandSkeleton(handSkeleton, serviceUrl ? serviceFrameSize : video, null, "detected");
+  skeletonDrawnAt = null;
+}
+window.setInterval(clearStaleSkeleton, 100);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    drawHandSkeleton(handSkeleton, serviceUrl ? serviceFrameSize : video, null, "detected");
+    skeletonDrawnAt = null;
+  }
+});
+skeletonToggle.addEventListener("change", () => {
+  if (!skeletonToggle.checked) {
+    drawHandSkeleton(handSkeleton, serviceUrl ? serviceFrameSize : video, null, "detected");
+    skeletonDrawnAt = null;
+  }
+});
+
 renderIncidents();
-if (incidentHistory.warning) showError(incidentHistory.warning);
-if (incidentHistory.requiresMigration && canPersistIncidentHistory) saveIncidents();
+if (serviceUrl) {
+  initServiceMode(serviceUrl);
+} else {
+  if (incidentHistory.warning) showError(incidentHistory.warning);
+  if (incidentHistory.requiresMigration && canPersistIncidentHistory) saveIncidents();
+}
 
 if (typeof cameraPanel.requestFullscreen !== "function") {
   fullscreenButton.disabled = true;
@@ -238,12 +279,14 @@ function processRecognition(result: GestureRecognizerResult, timestampMs: number
     updateCalibrationUi();
   }
   updateRecognitionUi(processed);
+  const skeletonLandmarks = skeletonToggle.checked ? result.landmarks[0] ?? null : null;
   drawHandSkeleton(
     handSkeleton,
     video,
-    skeletonToggle.checked ? result.landmarks[0] ?? null : null,
+    skeletonLandmarks,
     skeletonState({ phase: processed.phase, criticalStage: processed.criticalStage }),
   );
+  skeletonDrawnAt = skeletonLandmarks ? performance.now() : null;
   if (processed.criticalConfirmedNow) {
     handleCriticalConfirmation();
   } else if (processed.confirmedNow) {
@@ -337,6 +380,13 @@ function createIncident(
 }
 
 function handleCriticalConfirmation(trigger: "gesture" | "manual" = "gesture"): void {
+  if (serviceUrl) {
+    // The service decides upgrade vs new critical incident with the same rule.
+    if (trigger === "manual" && !serviceClient?.send({ type: "manual-critical" })) {
+      showError("The local service is not connected; the manual request was not recorded.");
+    }
+    return;
+  }
   const now = Date.now();
   const existingId = findUpgradeableStandardIncident(incidents, now);
 
@@ -367,6 +417,12 @@ function handleIncidentAction(event: Event): void {
   if (!button) return;
   const id = button.dataset.incidentId;
   const action = button.dataset.action;
+  if (serviceUrl) {
+    if (id && (action === "acknowledge" || action === "resolve")) {
+      serviceClient?.send({ type: "incident-action", id, action });
+    }
+    return;
+  }
   if (id && action === "delete-evidence") {
     frameEvidenceBuffer.deleteIncident(id);
     incidents = incidents.map((incident) => incident.id === id
@@ -808,4 +864,106 @@ function escapeHtml(value: string): string {
   const element = document.createElement("span");
   element.textContent = value;
   return element.innerHTML;
+}
+
+// --- Local service mode -------------------------------------------------------
+
+function initServiceMode(url: string): void {
+  video.hidden = true;
+  servicePreview.hidden = false;
+  for (const control of [evidenceConsent, calibrationConsent]) {
+    control.checked = false;
+    control.disabled = true;
+    control.title = "Not available while the local service owns the camera";
+  }
+  systemLabel.textContent = "Connecting to local service";
+  startButton.disabled = true;
+  serviceClient = new ServiceClient(url, {
+    onMessage: handleServiceMessage,
+    onPreview: showServicePreview,
+    onConnectionChange: (connected) => {
+      if (connected) {
+        clearError();
+        startButton.disabled = false;
+        systemLabel.textContent = "Local service connected";
+      } else {
+        showError("Local service unavailable. Start it with: cd service && .venv/bin/python -m silentsos_service");
+        updateStoppedUi("Local service disconnected");
+        startButton.disabled = true;
+        resetRecognitionUi();
+        clearServicePreview();
+      }
+    },
+  });
+  serviceClient.connect();
+  window.addEventListener("beforeunload", () => serviceClient?.close());
+}
+
+function requestServiceStart(): void {
+  clearError();
+  if (!serviceClient?.send({ type: "start" })) {
+    showError("The local service is not connected.");
+    return;
+  }
+  setLoadingState();
+  systemLabel.textContent = "Starting local service camera";
+}
+
+function handleServiceMessage(message: ServiceMessage): void {
+  switch (message.type) {
+    case "status":
+      if (message.running) {
+        updateRunningUi();
+        systemLabel.textContent = "Monitoring via local service";
+      } else {
+        updateStoppedUi(message.reason ?? "Monitoring stopped");
+        startButton.disabled = false;
+        resetRecognitionUi();
+        clearServicePreview();
+        drawHandSkeleton(handSkeleton, serviceFrameSize, null, "detected");
+        if (message.error) showError(message.error);
+      }
+      return;
+    case "state": {
+      const processed = message.processed;
+      serviceFrameSize = { videoWidth: message.frame.width, videoHeight: message.frame.height };
+      updateRecognitionUi(processed);
+      const skeletonLandmarks = skeletonToggle.checked ? message.landmarks : null;
+      drawHandSkeleton(
+        handSkeleton,
+        serviceFrameSize,
+        skeletonLandmarks,
+        skeletonState({ phase: processed.phase, criticalStage: processed.criticalStage }),
+      );
+      skeletonDrawnAt = skeletonLandmarks ? performance.now() : null;
+      const { fps, latencyMs } = message.metrics;
+      fpsMetric.textContent = fps === null ? "Measuring" : fps.toFixed(1);
+      latencyMetric.textContent = latencyMs === null ? "Measuring" : `${latencyMs.toFixed(1)} ms`;
+      diagnosticPerformance.textContent = `${fps?.toFixed(1) ?? "measuring"} FPS · ${latencyMs?.toFixed(1) ?? "—"} ms (service)`;
+      return;
+    }
+    case "incidents":
+      // The service's SQLite log is the source of truth; nothing is written to localStorage.
+      incidents = message.incidents.slice(0, 20);
+      renderIncidents();
+      return;
+    case "error":
+      showError(message.message);
+      return;
+    case "hello":
+      return;
+  }
+}
+
+function showServicePreview(jpeg: Blob): void {
+  const next = URL.createObjectURL(jpeg);
+  servicePreview.src = next;
+  if (servicePreviewUrl) URL.revokeObjectURL(servicePreviewUrl);
+  servicePreviewUrl = next;
+}
+
+function clearServicePreview(): void {
+  servicePreview.removeAttribute("src");
+  if (servicePreviewUrl) URL.revokeObjectURL(servicePreviewUrl);
+  servicePreviewUrl = null;
 }

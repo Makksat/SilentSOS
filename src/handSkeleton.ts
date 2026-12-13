@@ -49,6 +49,18 @@ export function toCanvasPoints(
   }));
 }
 
+// Inference runs every 100 ms; an overlay older than three frames no longer
+// describes the live video and must be cleared.
+export const SKELETON_MAX_AGE_MS = 300;
+
+export function skeletonIsStale(
+  lastDrawnAt: number | null,
+  now: number,
+  maxAgeMs = SKELETON_MAX_AGE_MS,
+): boolean {
+  return lastDrawnAt !== null && now - lastDrawnAt > maxAgeMs;
+}
+
 export function skeletonState(state: {
   phase: ValidationPhase;
   criticalStage: CriticalSequenceStage;
@@ -61,7 +73,7 @@ export function skeletonState(state: {
 
 export function drawHandSkeleton(
   canvas: HTMLCanvasElement,
-  video: HTMLVideoElement,
+  video: { videoWidth: number; videoHeight: number },
   landmarks: ReadonlyArray<{ x: number; y: number }> | null,
   state: SkeletonState,
 ): void {
@@ -75,7 +87,13 @@ export function drawHandSkeleton(
   const context = canvas.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, width, height);
-  if (!landmarks || landmarks.length < 21) return;
+  if (!landmarks || landmarks.length < 21) {
+    // Hide the layer too: Firefox was seen keeping the last skeleton on screen
+    // after clearRect alone, while every new result said "No detection".
+    canvas.style.visibility = "hidden";
+    return;
+  }
+  canvas.style.visibility = "visible";
 
   const rect = containedVideoRect(video.videoWidth, video.videoHeight, width, height);
   const points = toCanvasPoints(landmarks, rect);
