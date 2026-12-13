@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence, Union
 
 import numpy as np
 
@@ -22,16 +22,27 @@ DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "distress_pose_
 _POSE_FOR_SEQUENCE = {"open-palm": "open-palm", "thumb-folded": "thumb-folded", "closed-fist": "closed-fist"}
 
 
+# Per-pose probability needed to count a pose. thumb-folded is lower because the
+# live right-hand thumb tuck scored 0.60-0.76 (left 0.95+) on 2026-12-13, while on
+# HaGRID test hands lowering it from 0.8 to 0.6 moves 'other' -> thumb-folded only
+# from 0.07% to 0.13% (recall 0.995 -> 0.997). See PROJECT_STATE.md step 3.
+DEFAULT_POSE_THRESHOLDS = {"open-palm": 0.8, "thumb-folded": 0.6, "closed-fist": 0.8}
+
+
 class ShadowDistress:
-    def __init__(self, model: PoseModel, threshold: float = 0.8) -> None:
+    def __init__(self, model: PoseModel, threshold: Union[float, Mapping[str, float], None] = None) -> None:
         self.model = model
-        self.threshold = threshold
+        if threshold is None:
+            threshold = DEFAULT_POSE_THRESHOLDS
+        if isinstance(threshold, (int, float)):
+            threshold = {pose: float(threshold) for pose in _POSE_FOR_SEQUENCE}
+        self.thresholds = {**DEFAULT_POSE_THRESHOLDS, **dict(threshold)}
         self.machine = CriticalSequenceMachine()
         self.would_confirm = 0
         self._last_stage = "idle"
 
     @classmethod
-    def from_file(cls, path: Path = DEFAULT_MODEL, threshold: float = 0.8) -> "ShadowDistress":
+    def from_file(cls, path: Path = DEFAULT_MODEL, threshold: Union[float, Mapping[str, float], None] = None) -> "ShadowDistress":
         return cls(PoseModel.load(path), threshold)
 
     def observe(
@@ -46,7 +57,7 @@ class ShadowDistress:
                 best = int(np.argmax(proba))
                 probability = float(proba[best])
                 label = self.model.classes[best]
-                pose = label if label in _POSE_FOR_SEQUENCE and probability >= self.threshold else "other"
+                pose = label if label in _POSE_FOR_SEQUENCE and probability >= self.thresholds[label] else "other"
         snapshot = self.machine.process(CriticalSequenceObservation(
             timestamp_ms=timestamp_ms, hand_id=hand_id if landmarks else None,
             pose=_POSE_FOR_SEQUENCE.get(pose, "uncertain"),

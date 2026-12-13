@@ -149,6 +149,34 @@ def analyse(frames: list[dict], cues: list[dict]) -> dict[str, Any]:
     }
 
 
+def replay_shadow(frames: list[dict], thresholds: dict[str, float], model_path: Optional[Path] = None) -> list[dict]:
+    """Recompute the shadow output from the recorded landmarks with other thresholds.
+
+    Uses the recorded handId and timestamps, so the sequence machine sees exactly
+    what it saw live. Returns new frame dicts; the recording is not modified.
+    """
+    from .distress.shadow import DEFAULT_MODEL, ShadowDistress
+
+    shadow = ShadowDistress.from_file(model_path or DEFAULT_MODEL, thresholds)
+    out = []
+    for fr in frames:
+        if fr.get("type") != "frame":
+            out.append(fr)
+            continue
+        points = [{"x": p[0], "y": p[1]} for p in fr["landmarks"]] if fr.get("landmarks") else None
+        result = shadow.observe(points, fr["tMs"], fr.get("aspect", 1.0), fr["processed"].get("handId"))
+        out.append({**fr, "shadow": result})
+    return out
+
+
+def _parse_thresholds(text: str) -> dict[str, float]:
+    out = {}
+    for part in text.split(","):
+        pose, value = part.split("=")
+        out[pose.strip()] = float(value)
+    return out
+
+
 def _newest(directory: Path, prefix: str) -> Optional[Path]:
     files = sorted(directory.glob(f"{prefix}-*.jsonl"), key=lambda p: p.stat().st_mtime)
     return files[-1] if files else None
@@ -182,6 +210,10 @@ def main() -> None:
     parser.add_argument("--dir", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--session", type=Path)
     parser.add_argument("--cues", type=Path)
+    parser.add_argument(
+        "--replay-shadow", metavar="POSE=P,...",
+        help="recompute the shadow classifier offline with these thresholds, e.g. thumb-folded=0.6",
+    )
     parser.add_argument("--delete-all", action="store_true", help="delete every recording, cue file and report")
     args = parser.parse_args()
     if args.delete_all:
@@ -196,8 +228,17 @@ def main() -> None:
     cues = args.cues or _newest(args.dir, "cues")
     if session is None or cues is None:
         raise SystemExit(f"need a session-*.jsonl and a cues-*.jsonl in {args.dir}")
-    report = analyse(load_jsonl(session), load_jsonl(cues))
-    out = session.with_name(session.name.replace("session-", "report-").replace(".jsonl", ".json"))
+    frames = load_jsonl(session)
+    suffix = ""
+    if args.replay_shadow:
+        import logging
+
+        logging.getLogger("silentsos.distress").setLevel(logging.WARNING)
+        frames = replay_shadow(frames, _parse_thresholds(args.replay_shadow))
+        suffix = "-replay"
+        print(f"shadow replayed offline with {args.replay_shadow}")
+    report = analyse(frames, load_jsonl(cues))
+    out = session.with_name(session.name.replace("session-", "report-").replace(".jsonl", f"{suffix}.json"))
     out.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"session {session.name}, cues {cues.name}")
     print(format_summary(report))

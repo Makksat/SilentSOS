@@ -116,3 +116,27 @@ def test_report_counts_per_hand_and_false_confirmations():
     assert report["negative"]["rules_standard"] == 1 and report["negative"]["shadow_critical"] == 1
     assert report["outsideWindows"] == {"rules_critical": 1}
     assert "right: 2 attempts" in format_summary(report)
+
+
+def test_shadow_accepts_per_pose_thresholds():
+    from silentsos_service.distress.shadow import DEFAULT_POSE_THRESHOLDS
+
+    shadow = ShadowDistress(fixture_model())
+    assert shadow.thresholds == DEFAULT_POSE_THRESHOLDS and DEFAULT_POSE_THRESHOLDS["thumb-folded"] < 0.8
+    assert ShadowDistress(fixture_model(), 0.7).thresholds == {
+        "open-palm": 0.7, "thumb-folded": 0.7, "closed-fist": 0.7}
+    assert ShadowDistress(fixture_model(), {"closed-fist": 0.9}).thresholds["closed-fist"] == 0.9
+
+
+def test_replay_reproduces_live_shadow_output(tmp_path, monkeypatch):
+    from silentsos_service import session_report
+
+    path, steps, _ = record(tmp_path, critical_script, 0, 3_500)
+    rows = load_jsonl(path)
+    model = fixture_model()
+    monkeypatch.setattr(ShadowDistress, "from_file",
+                        classmethod(lambda cls, _path, thresholds: cls(model, thresholds)))
+    replayed = session_report.replay_shadow(rows, {"open-palm": 0.6, "thumb-folded": 0.6, "closed-fist": 0.6})
+    live = [r["shadow"]["stage"] for r in rows if r["type"] == "frame"]
+    again = [r["shadow"]["stage"] for r in replayed if r["type"] == "frame"]
+    assert live == again and "completed" in again
