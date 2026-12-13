@@ -20,8 +20,8 @@ SilentSOS может отправлять тревогу на твой теле�
 - Docker Desktop на Mac. Он уже установлен, но сейчас не запущен.
   Сервер ntfy официально не поддерживается на macOS напрямую, поэтому только Docker.
 - Приложение ntfy на телефоне (App Store или Google Play / F-Droid).
-- Телефон и Mac в одной Wi-Fi сети. IP Mac сейчас `192.168.1.43`
-  (`ipconfig getifaddr en0`). Лучше закрепить его в роутере (DHCP reservation),
+- Телефон и Mac в одной Wi-Fi сети. IP Mac узнай командой
+  `ipconfig getifaddr en0`; ниже он записан как `MAC_IP`, подставь свой. Лучше закрепить его в роутере (DHCP reservation),
   иначе после смены IP телефон перестанет получать тревоги.
 
 ## 1. Запустить ntfy на Mac (один раз)
@@ -34,7 +34,7 @@ mkdir -p ~/silentsos-ntfy/etc ~/silentsos-ntfy/lib ~/silentsos-ntfy/cache
 
 ```bash
 cat > ~/silentsos-ntfy/etc/server.yml <<'EOF'
-base-url: "http://192.168.1.43:8080"
+base-url: "http://MAC_IP:8080"
 listen-http: ":80"
 # Закрытый сервер: без логина ничего нельзя читать и писать.
 auth-file: "/var/lib/ntfy/user.db"
@@ -102,9 +102,9 @@ chmod 600 ~/Projects/SilentSOS/service/data/notify.json
 ## 3. Подписаться с телефона
 
 В приложении ntfy: **Settings → Users → Add user**: сервер
-`http://192.168.1.43:8080`, логин `phone` и его пароль.
+`http://MAC_IP:8080`, логин `phone` и его пароль.
 Потом **+** (Subscribe to topic): тема `silentsos-alerts`, включи
-«Use another server» и укажи `http://192.168.1.43:8080`.
+«Use another server» и укажи `http://MAC_IP:8080`.
 
 - **Android**: с собственным сервером доставка мгновенная, ntfy.sh не участвует.
   Отключи для приложения ntfy экономию батареи, иначе Android может его усыпить.
@@ -140,7 +140,7 @@ cd ~/Projects/SilentSOS/service && .venv/bin/python -m silentsos_service.notify_
 - **Tailscale** (проще всего): поставь на Mac и телефон, войди в один аккаунт.
   Трафик идёт напрямую, зашифрован WireGuard; сервер Tailscale видит только,
   какие устройства в сети, но не содержимое. В приложении ntfy вместо
-  `192.168.1.43` используй адрес Mac в Tailscale (`100.x.y.z` или имя MagicDNS)
+  `MAC_IP` используй адрес Mac в Tailscale (`100.x.y.z` или имя MagicDNS)
   и поменяй `base-url` на тот же адрес. Если iPhone потребует HTTPS,
   у Tailscale есть `tailscale serve` с сертификатом, но имя машины тогда
   попадает в публичные логи сертификатов.
